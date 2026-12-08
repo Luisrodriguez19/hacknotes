@@ -15,6 +15,20 @@ tags:
   - purple-team
 toc: true
 toc_sticky: true
+lab:
+  platform: Laboratorio propio
+  room: Wi-Fi doméstico (WPA2 vs WPA3)
+  os: Red propia
+tools: [aircrack-ng]
+chain:
+  - { l: "Deauth", id: "T1498" }
+  - { l: "Captura de handshake", id: "T1040" }
+attack:
+  - { id: T1498, name: Network Denial of Service, tactic: Impact }
+  - { id: T1040, name: Network Sniffing, tactic: Credential Access }
+findings:
+  - { id: F1, title: "Banda de 2.4 GHz en WPA2-PSK mientras la de 5 GHz ya usaba WPA3", sev: media, impact: "El handshake es capturable y crackeable offline si la clave es débil", fix: "Subir la 2.4 GHz a WPA3-SAE con PMF obligatorio; PSK larga si debe quedar en WPA2", ref: "CIS 12" }
+tldr_en: "I ran the classic deauthentication plus handshake-capture attack against my own network and compared WPA2-PSK with WPA3-Personal: Protected Management Frames and SAE break the chain that WPA2 allows. Includes how to detect deauth floods and how to mitigate them."
 ---
 
 > ⚠️ **Lab autorizado.** Todo esto se hizo sobre **redes propias**. Deauth-ear o capturar
@@ -114,6 +128,70 @@ aircrack-ng cap-01.cap            # "(1 handshake)" junto al BSSID = listo
 - **WPA3-only**; evitar el modo transición WPA2/WPA3 (permite downgrade).
 - Si algo debe quedar en WPA2: PSK larga y aleatoria (≥20 chars) para encarecer el crackeo.
 - Desactivar WPS. Segmentar IoT en SSID/VLAN aparte.
+
+## Purple team a fondo, técnica por técnica
+
+Plantillas de laboratorio: valídalas en tu entorno. Los identificadores (BSSID/MAC) son
+placeholders.
+
+{% capture pt_a %}
+`aireplay-ng --deauth` envía tramas de **desautenticación** falsificadas para expulsar a un
+cliente y forzarlo a reasociarse. En WPA2 sin PMF, el cliente las obedece.
+{% endcapture %}
+{% capture pt_d %}
+Las tramas de gestión de deauth son el subtipo 12 (`0x0c`). Desde un **sensor en modo monitor**
+se cuentan por BSSID; una ráfaga sostenida es anómala:
+
+```bash
+sudo tshark -i wlan0mon -Y "wlan.fc.type_subtype == 0x0c" \
+  -T fields -e wlan.bssid -e wlan.sa -e wlan.da
+```
+
+El umbral depende de tu red: mide una línea base normal y alerta cuando un BSSID la supere
+con holgura. Un WIDS o la controladora del AP hacen lo mismo de forma continua.
+{% endcapture %}
+{% capture pt_m %}
+Exigir **PMF** (802.11w) en el AP. Ejemplo mínimo en `hostapd` para WPA3-Personal:
+
+```ini
+wpa=2
+wpa_key_mgmt=SAE
+rsn_pairwise=CCMP
+ieee80211w=2
+sae_require_mfp=1
+```
+
+`ieee80211w=2` es PMF **obligatorio**: sin él, el deauth sigue funcionando.
+{% endcapture %}
+{% include purple.html title="Desautenticación de clientes" tid="T1498" a=pt_a d=pt_d m=pt_m %}
+
+{% capture pt_a %}
+Con el cliente reasociándose, se captura el *4-way handshake* y la clave se prueba offline
+con diccionario (`aircrack-ng`, `hashcat`). El atacante no vuelve a tocar tu red.
+{% endcapture %}
+{% capture pt_d %}
+Aquí hay una limitación honesta: la captura es **pasiva** y el crackeo es **offline**, así que
+no deja rastro en tu infraestructura. Lo detectable es lo que la provoca: el deauth y las
+reasociaciones masivas en poco tiempo.
+
+Para auditar tu propia red, revisa qué seguridad anuncia cada SSID y si hay modo transición
+(aparece `WPA2 WPA3`):
+
+```bash
+nmcli -f SSID,SECURITY dev wifi list
+```
+{% endcapture %}
+{% capture pt_m %}
+- **WPA3-SAE**: no existe un handshake que se pueda crackear offline.
+- Si algo debe quedar en WPA2: PSK **larga y aleatoria** (≥ 20 caracteres).
+- **Sin modo transición** WPA2/WPA3, que permite el downgrade.
+- Desactivar WPS y segmentar IoT en otro SSID o VLAN.
+{% endcapture %}
+{% include purple.html title="Captura de handshake y crackeo offline" tid="T1040" a=pt_a d=pt_d m=pt_m %}
+
+## Hallazgos
+
+{% include hallazgos.html %}
 
 ## Conclusión
 

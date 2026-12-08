@@ -1,0 +1,35 @@
+{%- comment -%}
+  Hallazgos estilo informe, en tarjetas (legibles en columnas estrechas). Lee `page.findings`:
+    - { id: F1, title: "...", sev: critica|alta|media|baja, cvss: "8.1", impact: "...", fix: "...", ref: "CWE-521" }
+  La severidad es cualitativa (criterio del autor, contexto de laboratorio); el CVSS solo
+  se muestra cuando existe un CVE con puntaje publicado.
+{%- endcomment -%}
+{%- if page.findings -%}
+<div class="hn-findings">
+  <div class="hn-findings__sum">
+    {%- assign n_c = page.findings | where: "sev", "critica" | size -%}
+    {%- assign n_a = page.findings | where: "sev", "alta" | size -%}
+    {%- assign n_m = page.findings | where: "sev", "media" | size -%}
+    {%- assign n_b = page.findings | where: "sev", "baja" | size -%}
+    {%- if n_c > 0 %}<span class="hn-sev critica">{{ n_c }} crítica{% if n_c > 1 %}s{% endif %}</span>{% endif -%}
+    {%- if n_a > 0 %}<span class="hn-sev alta">{{ n_a }} alta{% if n_a > 1 %}s{% endif %}</span>{% endif -%}
+    {%- if n_m > 0 %}<span class="hn-sev media">{{ n_m }} media{% if n_m > 1 %}s{% endif %}</span>{% endif -%}
+    {%- if n_b > 0 %}<span class="hn-sev baja">{{ n_b }} baja{% if n_b > 1 %}s{% endif %}</span>{% endif -%}
+  </div>
+  {%- for f in page.findings %}
+  <div class="hn-fcard sev-{{ f.sev }}">
+    <div class="hn-fcard__h">
+      <code>{{ f.id }}</code><strong>{{ f.title }}</strong>
+      {%- case f.sev %}{% when "critica" %}<span class="hn-sev critica">Crítica</span>{% when "alta" %}<span class="hn-sev alta">Alta</span>{% when "media" %}<span class="hn-sev media">Media</span>{% else %}<span class="hn-sev baja">Baja</span>{% endcase -%}
+      {%- if f.cvss %}<span class="hn-chip">CVSS {{ f.cvss }}</span>{% endif %}
+    </div>
+    <dl>
+      <dt>Impacto</dt><dd>{{ f.impact }}</dd>
+      <dt>Remediación</dt><dd>{{ f.fix }}</dd>
+      {%- if f.ref %}<dt>Ref.</dt><dd>{{ f.ref }}</dd>{% endif %}
+    </dl>
+  </div>
+  {%- endfor %}
+  <p class="hn-legend">Severidad cualitativa según el contexto del laboratorio; no sustituye una evaluación de riesgo del negocio.</p>
+</div>
+{%- endif -%}

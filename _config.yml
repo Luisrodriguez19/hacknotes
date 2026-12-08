@@ -63,7 +63,7 @@ defaults:
       path: ""
       type: posts
     values:
-      layout: single
+      layout: writeup   # = single + ficha/kill chain (ver _layouts/writeup.html)
       author_profile: true
       read_time: true
       share: true

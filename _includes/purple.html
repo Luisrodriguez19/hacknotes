@@ -1,0 +1,21 @@
+{%- comment -%}
+  Bloque purple team con pestañas Ataque / Detección / Mitigación.
+  Sin JS se ven las tres secciones apiladas (degradación elegante).
+  Uso:
+    {% capture pt_a %}markdown del ataque{% endcapture %}
+    {% capture pt_d %}markdown de la detección{% endcapture %}
+    {% capture pt_m %}markdown de la mitigación{% endcapture %}
+    {% include purple.html title="Fuerza bruta a SSH" tid="T1110.001" a=pt_a d=pt_d m=pt_m %}
+  Los artefactos de detección son plantillas: valida en laboratorio antes de producción.
+{%- endcomment -%}
+<div class="hn-pt" data-pt>
+  <div class="hn-pt__title">{% if include.tid %}<code>{{ include.tid }}</code>{% endif %}<span>{{ include.title }}</span></div>
+  <div class="hn-pt__tabs" role="tablist">
+    <button type="button" role="tab" data-p="a" aria-selected="true">Ataque</button>
+    <button type="button" role="tab" data-p="d" aria-selected="false">Detección</button>
+    <button type="button" role="tab" data-p="m" aria-selected="false">Mitigación</button>
+  </div>
+  <div class="hn-pt__pane" data-p="a"><h5>Ataque</h5>{{ include.a | markdownify }}</div>
+  <div class="hn-pt__pane" data-p="d"><h5>Detección</h5>{{ include.d | markdownify }}</div>
+  <div class="hn-pt__pane" data-p="m"><h5>Mitigación</h5>{{ include.m | markdownify }}</div>
+</div>

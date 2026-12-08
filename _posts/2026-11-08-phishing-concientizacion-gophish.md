@@ -17,6 +17,14 @@ tags:
   - purple-team
 toc: true
 toc_sticky: true
+lab:
+  platform: Metodología
+  room: Simulación de phishing autorizada
+  os: Organización propia
+tools: [Gophish, SPF, DKIM, DMARC, MFA]
+attack:
+  - { id: T1566, name: Phishing, tactic: Initial Access }
+tldr_en: "A methodology piece on authorized phishing-awareness simulations with Gophish: why they matter, how to set one up, which metrics actually count, and the blue-team side (SPF/DKIM/DMARC, MFA, easy reporting). No real campaign data is published because it contains employees' personal data."
 ---
 
 > ⚠️ **Metodología, no caso real.** Este artículo describe **cómo se hace** una simulación de
@@ -161,6 +169,55 @@ lado:
 | ISO/IEC 27001:2022 | **A.6.3** Concientización, educación y formación |
 | NIST CSF 2.0 | Función **PR** (Protect) – *Awareness & Training* |
 | Colombia (financiero) | **Circular Externa 007/2018** – gestión de riesgo cibernético (SARO) |
+
+## La cara azul en la práctica
+
+Plantillas ilustrativas con dominios de ejemplo (`example.com`): adáptalas a tu entorno.
+
+{% capture pt_a %}
+Sin autenticación de correo, cualquiera puede enviar mensajes con tu dominio en el `From`. La
+simulación autorizada usa un dominio *look-alike* propio justamente para medir si tus
+controles lo detectan.
+{% endcapture %}
+{% capture pt_d %}
+**1. Cabeceras.** Un correo que falla la autenticación lo deja a la vista:
+
+```text
+Authentication-Results: mx.example.com;
+  spf=fail smtp.mailfrom=lookalike-example.test;
+  dkim=none;
+  dmarc=fail (p=reject) header.from=example.com
+```
+
+**2. Estado de tu dominio** (qué publica hoy):
+
+```bash
+dig +short TXT example.com            # SPF
+dig +short TXT _dmarc.example.com     # DMARC
+```
+
+**3. Búsqueda en Microsoft Defender XDR** (Advanced Hunting, KQL; ajusta a tu tenant):
+
+```kusto
+EmailEvents
+| where Timestamp > ago(7d)
+| where ThreatTypes has "Phish"
+| summarize correos = count() by SenderFromDomain, DeliveryAction
+| order by correos desc
+```
+{% endcapture %}
+{% capture pt_m %}
+Registros DNS de ejemplo; sube la política de forma gradual (`none` → `quarantine` → `reject`)
+mirando los reportes antes de cada paso:
+
+```text
+example.com.         TXT  "v=spf1 include:_spf.mail-provider.example -all"
+_dmarc.example.com.  TXT  "v=DMARC1; p=quarantine; pct=100; rua=mailto:dmarc-reports@example.com"
+```
+
+Y junto con DMARC: **MFA**, botón de **reportar phishing** y simulacros recurrentes.
+{% endcapture %}
+{% include purple.html title="Suplantación de dominio y correo malicioso" tid="T1566" a=pt_a d=pt_d m=pt_m %}
 
 ## Cierre
 

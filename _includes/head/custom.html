@@ -1,6 +1,12 @@
 <!-- HackNotes · soporte de medios dinámicos (asciinema + mermaid) -->
 <!-- Minimal Mistakes carga este archivo dentro de <head> automáticamente. -->
 
+<!-- Tipografías de la identidad SOC (mismas del portafolio) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#15171c">
+
 <!-- asciinema player: grabaciones de terminal reproducibles -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/asciinema-player@3.8.0/dist/bundle/asciinema-player.css" />
 <script defer src="https://cdn.jsdelivr.net/npm/asciinema-player@3.8.0/dist/bundle/asciinema-player.min.js"></script>
@@ -8,7 +14,10 @@
 <!-- mermaid: diagramas de cadena de ataque desde bloques ```mermaid -->
 <script type="module">
   import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs';
-  mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'strict' });
+  mermaid.initialize({
+    startOnLoad: false, theme: 'dark', securityLevel: 'strict',
+    themeVariables: { fontFamily: 'JetBrains Mono, monospace', primaryColor: '#0b1120', primaryBorderColor: '#2dd4bf', primaryTextColor: '#e9eff7', lineColor: '#22d3ee' }
+  });
   window.addEventListener('DOMContentLoaded', () => {
     // Rouge envuelve ```mermaid como .language-mermaid; lo convertimos a <pre class="mermaid">
     document.querySelectorAll('.language-mermaid').forEach((el) => {

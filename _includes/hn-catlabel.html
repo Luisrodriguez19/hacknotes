@@ -1,0 +1,1 @@
+{%- case include.c -%}{%- when "wifi" -%}Wi-Fi{%- when "ingenieria-social" -%}Ingeniería social{%- when "writeups" -%}Laboratorios{%- else -%}{{ include.c | capitalize }}{%- endcase -%}

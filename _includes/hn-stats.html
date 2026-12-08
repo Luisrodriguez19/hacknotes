@@ -1,0 +1,13 @@
+{%- comment -%} Calcula estadísticas del sitio. Uso: {% include hn-stats.html %} y luego hn_posts, hn_tech, hn_tactics, hn_last. {%- endcomment -%}
+{%- assign hn_posts = site.posts | size -%}
+{%- assign hn_ids = "" -%}
+{%- assign hn_tacs = "" -%}
+{%- for p in site.posts -%}
+  {%- for t in p.attack -%}
+    {%- assign hn_ids = hn_ids | append: t.id | append: "|" -%}
+    {%- assign hn_tacs = hn_tacs | append: t.tactic | append: "|" -%}
+  {%- endfor -%}
+{%- endfor -%}
+{%- assign hn_tech = hn_ids | split: "|" | uniq | size -%}
+{%- assign hn_tactics = hn_tacs | split: "|" | uniq | size -%}
+{%- assign hn_last = site.posts.first.date | date: "%Y-%m-%d" -%}

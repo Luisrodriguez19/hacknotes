@@ -6,6 +6,8 @@ main:
     url: /categories/
   - title: "Tags"
     url: /tags/
+  - title: "Cobertura ATT&CK"
+    url: /attack/
   - title: "ISO 27001"
     url: /iso27001/
   - title: "Acerca de"

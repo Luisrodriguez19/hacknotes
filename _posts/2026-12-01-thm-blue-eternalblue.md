@@ -18,6 +18,31 @@ tags:
   - purple-team
 toc: true
 toc_sticky: true
+lab:
+  platform: TryHackMe
+  room: Blue
+  os: Windows (caja negra)
+tools: [nmap, crackmapexec, metasploit, meterpreter, john]
+cover: /assets/images/writeups/blue-metasploit-system.jpg
+chain:
+  - { l: "Reconocimiento", id: "T1046" }
+  - { l: "Explotación SMBv1", id: "T1210" }
+  - { l: "Servicio como SYSTEM", id: "T1569.002" }
+  - { l: "Volcado de hashes", id: "T1003.002" }
+  - { l: "Crackeo del hash NT", id: "T1110.002" }
+attack:
+  - { id: T1046, name: Network Service Discovery, tactic: Discovery }
+  - { id: T1210, name: Exploitation of Remote Services, tactic: Lateral Movement }
+  - { id: T1569.002, name: Service Execution, tactic: Execution }
+  - { id: T1003.002, name: Security Account Manager, tactic: Credential Access }
+  - { id: T1110.002, name: Password Cracking, tactic: Credential Access }
+findings:
+  - { id: F1, title: "MS17-010 sin parche (EternalBlue)", sev: critica, cvss: "8.1", impact: "Ejecución remota sin autenticación como SYSTEM; explotable de forma automática (gusano)", fix: "Instalar MS17-010 y segmentar SMB", ref: "CVE-2017-0144" }
+  - { id: F2, title: "SMBv1 habilitado", sev: alta, impact: "Superficie heredada insegura; habilita la explotación", fix: "Deshabilitar SMBv1 y auditar su uso", ref: "CIS 4" }
+  - { id: F3, title: "Sistema operativo sin soporte", sev: alta, impact: "Sin parches de seguridad futuros", fix: "Migrar o aislar el equipo", ref: "CIS 2 / 7" }
+  - { id: F4, title: "Contraseña de diccionario (hash NT sin sal)", sev: alta, impact: "Credencial recuperable offline en poco tiempo", fix: "Contraseñas largas y únicas; LAPS para administradores locales", ref: "CWE-521" }
+  - { id: F5, title: "SMB (445) alcanzable sin segmentación", sev: media, impact: "Facilita el movimiento lateral", fix: "Firewall y segmentación de red", ref: "CIS 12" }
+tldr_en: "An unpatched Windows host with SMBv1 falls to MS17-010 (EternalBlue, CVE-2017-0144): one remote exploit returns NT AUTHORITY\\SYSTEM with no privilege escalation. Credentials are then dumped from the SAM and the weak NT hash is cracked offline. The root cause is patch management, not attacker skill. Includes an SMBv1 audit, a Sigma rule for PsExec-style service installs and hardening steps."
 ---
 
 > ⚠️ **Lab autorizado.** Sala **Blue** de TryHackMe, máquina de práctica diseñada para ser
@@ -180,6 +205,113 @@ Sin escalada: la falla entrega SYSTEM de una vez.
 - **Contraseñas robustas**: el hash NT sin sal cae en segundos; una clave fuerte encarece el
   crackeo.
 - **Monitorear y alertar**: un SIEM/IDS bien afinado ve la firma antes que el impacto.
+
+## Purple team a fondo, técnica por técnica
+
+Los artefactos son **plantillas de laboratorio**: valídalas en tu entorno antes de producción.
+
+{% capture pt_a %}
+Un único paquete SMBv1 malformado contra un servidor sin MS17-010 ejecuta código remoto con
+privilegios de **SYSTEM**, sin credenciales previas.
+{% endcapture %}
+{% capture pt_d %}
+**1. Auditar quién usa SMBv1** (sin romper nada) y revisar el log de auditoría:
+
+```powershell
+Set-SmbServerConfiguration -AuditSmb1Access $true -Force
+Get-WinEvent -LogName "Microsoft-Windows-SMBServer/Audit" | Where-Object Id -eq 3000
+```
+
+**2. En red:** un IDS/IPS (Suricata o Snort con el ruleset de Emerging Threats) trae firmas
+para EternalBlue; verifica el SID en tu ruleset. SMBv1 en tu red ya es una alerta por sí sola.
+
+**3. Verificación defensiva** (sin explotar), el mismo script del ataque, ahora como control:
+
+```bash
+nmap -p445 --script smb-vuln-ms17-010 <IP>
+```
+{% endcapture %}
+{% capture pt_m %}
+Comprobar y deshabilitar SMBv1 en el servidor:
+
+```powershell
+Get-SmbServerConfiguration | Select-Object EnableSMB1Protocol
+Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force
+```
+
+Instalar **MS17-010**, aislar o retirar el equipo si ya no tiene soporte, y limitar 445 con
+firewall y segmentación.
+{% endcapture %}
+{% include purple.html title="Explotación de SMBv1 (EternalBlue)" tid="T1210" a=pt_a d=pt_d m=pt_m %}
+
+{% capture pt_a %}
+El módulo `ms17_010_psexec` instala un servicio temporal para ejecutar el payload. Es la
+misma mecánica que PsExec.
+{% endcapture %}
+{% capture pt_d %}
+Un servicio nuevo es el rastro: **evento 7045** del Service Control Manager en el log
+`System`. Regla Sigma de ejemplo (experimental):
+
+```yaml
+title: Servicio instalado con ruta tipo PsExec o Metasploit
+id: 9f4cc50b-6697-4ce3-ba11-925f63b613b4
+status: experimental
+description: Servicio cuya ruta apunta a ADMIN$ o ejecuta cmd vía %COMSPEC%, patrón típico de PsExec y de ms17_010_psexec.
+references:
+  - https://attack.mitre.org/techniques/T1569/002/
+author: Luis Rodriguez
+date: 2026/12/01
+tags:
+  - attack.execution
+  - attack.t1569.002
+logsource:
+  product: windows
+  service: system
+detection:
+  selection:
+    Provider_Name: Service Control Manager
+    EventID: 7045
+  imagepath:
+    ImagePath|contains:
+      - 'ADMIN$'
+      - '%COMSPEC%'
+  condition: selection and imagepath
+falsepositives:
+  - Herramientas de administración remota legítimas
+level: medium
+```
+{% endcapture %}
+{% capture pt_m %}
+- Bloquear 445 entre estaciones y hacia el perímetro.
+- EDR con respuesta ante servicios creados desde recursos administrativos remotos.
+- Restringir quién puede crear servicios de forma remota.
+{% endcapture %}
+{% include purple.html title="Ejecución vía servicio (estilo PsExec)" tid="T1569.002" a=pt_a d=pt_d m=pt_m %}
+
+{% capture pt_a %}
+Como SYSTEM, `hashdump` extrae los hashes NT de la SAM y `john` recupera la contraseña débil
+con diccionario.
+{% endcapture %}
+{% capture pt_d %}
+- **Sysmon, evento 10 (ProcessAccess)**: accesos a `lsass.exe` desde procesos inesperados.
+- **Seguridad, evento 4672**: privilegios especiales asignados a cuentas que no deberían tenerlos.
+- Detección en EDR de volcado de credenciales (comportamiento, no solo firmas).
+{% endcapture %}
+{% capture pt_m %}
+- Contraseñas **largas y únicas**; el hash NT no lleva sal, la longitud es la defensa.
+- **LAPS** para que cada equipo tenga una contraseña de administrador local distinta.
+- Protección de LSASS (`RunAsPPL`) y Credential Guard donde el sistema lo soporte; en
+  sistemas antiguos la mitigación real es retirarlos o aislarlos.
+{% endcapture %}
+{% include purple.html title="Volcado y crackeo de credenciales" tid="T1003.002 / T1110.002" a=pt_a d=pt_d m=pt_m %}
+
+## Hallazgos
+
+{% include hallazgos.html %}
+
+El CVSS 8.1 es el publicado para CVE-2017-0144; la severidad **crítica** de este informe
+refleja el contexto: sin autenticación, entrega SYSTEM y es explotable en cadena
+(WannaCry), por eso se prioriza por encima de lo que sugiere el número.
 
 ## Conclusión
 

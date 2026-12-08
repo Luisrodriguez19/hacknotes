@@ -1,0 +1,50 @@
+{%- comment -%}
+  Ficha del writeup (se muestra sola desde el layout `writeup`).
+  Front matter que lee:
+    lab:    { platform, room, os, difficulty }
+    tools:  [nmap, gobuster, ...]
+    chain:  [ {l: "Recon", id: "T1046"}, ... ]        # kill chain en orden
+    attack: [ {id: T1110.001, name: Password Guessing, tactic: Credential Access} ]
+    tldr_en: "English summary"
+{%- endcomment -%}
+{%- if page.lab or page.chain or page.attack or page.tldr_en -%}
+<div class="hn-ficha">
+  <div class="hn-ficha__title">Ficha del writeup · contenido sanitizado</div>
+
+  {%- if page.lab %}
+  <div class="hn-ficha__grid">
+    {%- if page.lab.platform %}<div class="hn-ficha__cell"><span class="hn-ficha__k">Plataforma</span><span class="hn-ficha__v">{{ page.lab.platform }}</span></div>{% endif -%}
+    {%- if page.lab.room %}<div class="hn-ficha__cell"><span class="hn-ficha__k">Sala / escenario</span><span class="hn-ficha__v">{{ page.lab.room }}</span></div>{% endif -%}
+    {%- if page.lab.os %}<div class="hn-ficha__cell"><span class="hn-ficha__k">Objetivo</span><span class="hn-ficha__v">{{ page.lab.os }}</span></div>{% endif -%}
+    {%- if page.lab.difficulty %}<div class="hn-ficha__cell"><span class="hn-ficha__k">Dificultad</span><span class="hn-ficha__v">{{ page.lab.difficulty }}</span></div>{% endif -%}
+    {%- if page.attack %}<div class="hn-ficha__cell"><span class="hn-ficha__k">Técnicas ATT&amp;CK</span><span class="hn-ficha__v">{{ page.attack | size }}</span></div>{% endif -%}
+    {%- if page.findings %}<div class="hn-ficha__cell"><span class="hn-ficha__k">Hallazgos</span><span class="hn-ficha__v">{{ page.findings | size }}</span></div>{% endif -%}
+  </div>
+  {%- endif %}
+
+  {%- if page.tools %}
+  <div class="hn-ficha__tools"><span class="hn-ficha__k">Herramientas</span>
+    {%- for t in page.tools %}<span class="hn-chip">{{ t }}</span>{% endfor -%}
+  </div>
+  {%- endif %}
+
+  {%- if page.chain %}
+  <div class="hn-chain" aria-label="Cadena de ataque">
+    {%- for s in page.chain %}
+    <div class="hn-chain__step"><span class="hn-chain__n">{{ forloop.index | prepend: "0" }}</span><span class="hn-chain__l">{{ s.l }}</span>{% if s.id %}<span class="hn-chain__id">{{ s.id }}</span>{% endif %}</div>
+    {%- endfor %}
+  </div>
+  {%- endif %}
+
+  {%- if page.attack %}
+  <div class="hn-ficha__tools"><span class="hn-ficha__k">MITRE ATT&amp;CK</span>
+    {%- for t in page.attack %}<a class="hn-chip t" href="https://attack.mitre.org/techniques/{{ t.id | replace: '.', '/' }}/" target="_blank" rel="noopener" title="{{ t.tactic }} — {{ t.name }}">{{ t.id }} · {{ t.name }}</a>{% endfor -%}
+    <a class="hn-chip" href="{{ '/attack/' | relative_url }}">ver cobertura →</a>
+  </div>
+  {%- endif %}
+
+  {%- if page.tldr_en %}
+  <details><summary>TL;DR (English)</summary><p>{{ page.tldr_en }}</p></details>
+  {%- endif %}
+</div>
+{%- endif -%}

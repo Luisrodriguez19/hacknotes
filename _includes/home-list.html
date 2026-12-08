@@ -1,0 +1,78 @@
+{%- include hn-stats.html -%}
+{%- assign hn_plats = "" -%}
+{%- for p in site.posts -%}{%- if p.lab.platform -%}{%- assign hn_plats = hn_plats | append: p.lab.platform | append: "|" -%}{%- endif -%}{%- endfor -%}
+{%- assign plat_list = hn_plats | split: "|" | uniq -%}
+
+<div class="hn-home">
+  <header class="hn-intro">
+    <div class="hn-intro__txt">
+      <p class="hn-eyebrow">Cuaderno de prácticas · purple team</p>
+      <h1>Cada ataque autorizado, con su detección y su mitigación.</h1>
+      <p class="hn-intro__lead">Writeups de laboratorio y metodología, siempre sanitizados. Del reconocimiento al informe, y de la técnica a la regla que la detecta.</p>
+      <p class="hn-intro__links"><a class="btn" href="{{ '/attack/' | relative_url }}">Ver mapa ATT&amp;CK</a> <a href="{{ '/about/' | relative_url }}">Acerca de este cuaderno →</a></p>
+    </div>
+    <dl class="hn-tiles" aria-label="Resumen">
+      <div><dt>Writeups</dt><dd>{{ hn_posts }}</dd></div>
+      <div><dt>Técnicas ATT&amp;CK</dt><dd>{{ hn_tech }}</dd></div>
+      <div><dt>Tácticas cubiertas</dt><dd>{{ hn_tactics }}<small>/14</small></dd></div>
+    </dl>
+  </header>
+
+  <section class="hn-toolbar" id="hn-filters" aria-label="Buscar y filtrar">
+    <div class="hn-toolbar__row">
+      <input class="hn-filters__search" id="hn-q" type="search" placeholder="Buscar por título, herramienta o técnica…" aria-label="Buscar writeups" autocomplete="off">
+      <button type="button" class="hn-toolbar__toggle" id="hn-toggle" aria-expanded="false" aria-controls="hn-facets">Filtros <span class="hn-badge" id="hn-badge" hidden>0</span></button>
+    </div>
+    <div class="hn-facets" id="hn-facets" hidden>
+      <div class="hn-filters__row" data-facet="cat"><span class="hn-filters__label">Categoría</span>
+        {%- for c in site.categories %}{% assign cname = c[0] %}<button type="button" class="fchip" data-value="{{ cname | escape }}" aria-pressed="false">{% include hn-catlabel.html c=cname %}</button>{% endfor -%}
+      </div>
+      <div class="hn-filters__row" data-facet="plat"><span class="hn-filters__label">Plataforma</span>
+        {%- for pl in plat_list %}<button type="button" class="fchip" data-value="{{ pl | escape }}" aria-pressed="false">{{ pl }}</button>{% endfor -%}
+      </div>
+      <div class="hn-filters__row" data-facet="tac"><span class="hn-filters__label">Táctica ATT&amp;CK</span>
+        {%- for tac in site.data.attack_tactics -%}
+          {%- if hn_tacs contains tac.name %}<button type="button" class="fchip" data-value="{{ tac.name | escape }}" aria-pressed="false">{{ tac.name }}</button>{% endif -%}
+        {%- endfor -%}
+      </div>
+    </div>
+    <div class="hn-toolbar__status">
+      <span id="hn-count" aria-live="polite"></span>
+      <span class="hn-active" id="hn-active"></span>
+      <button type="button" class="hn-filters__clear" id="hn-clear" hidden>Limpiar todo</button>
+    </div>
+  </section>
+
+  <div class="hn-grid" id="hn-list">
+  {%- for post in site.posts %}
+    {%- assign wc = post.content | number_of_words -%}
+    {%- assign rt = wc | divided_by: site.words_per_minute | plus: 1 -%}
+    {%- assign ptacs = "" -%}
+    {%- for t in post.attack -%}{%- assign ptacs = ptacs | append: t.tactic | append: "|" -%}{%- endfor -%}
+    {%- assign ptag = post.tags | join: " " -%}
+    {%- assign ptools = post.tools | join: " " -%}
+    {%- assign pq = post.title | append: " " | append: post.excerpt | append: " " | append: ptag | append: " " | append: ptools | append: " " | append: post.lab.platform -%}
+    {%- for t in post.attack -%}{%- assign pq = pq | append: " " | append: t.id | append: " " | append: t.name -%}{%- endfor -%}
+    {%- assign cat0 = post.categories | first %}
+    <article class="hn-card{% if forloop.first %} hn-card--feature{% endif %}" data-cat="{{ post.categories | join: '|' | escape }}" data-plat="{{ post.lab.platform | escape }}" data-tac="{{ ptacs | escape }}" data-tag="{{ post.tags | join: '|' | escape }}" data-q="{{ pq | strip_html | downcase | escape }}">
+      <a class="hn-cover cat-{{ cat0 }}" href="{{ post.url | relative_url }}" tabindex="-1" aria-hidden="true">
+        {%- if post.cover %}<img src="{{ post.cover | relative_url }}" alt="" loading="lazy">
+        {%- else %}<span class="hn-cover__ph"><small>{{ post.lab.platform }}</small><b>{{ post.attack.size }}</b><small>técnicas ATT&amp;CK</small></span>{% endif -%}
+      </a>
+      <div class="hn-card__body">
+        <div class="hn-card__meta">
+          {%- if forloop.first %}<span class="hn-new">Último</span>{% endif -%}
+          <span>{% include hn-catlabel.html c=cat0 %}</span><span>{{ post.date | date: "%-d %b %Y" }}</span><span>{{ rt }} min</span>
+        </div>
+        <h2><a href="{{ post.url | relative_url }}">{{ post.title }}</a></h2>
+        {%- if post.excerpt %}<p class="hn-card__ex">{{ post.excerpt | strip_html }}</p>{% endif %}
+        <div class="hn-card__foot">
+          <span class="hn-card__tools">{%- for t in post.tools limit: 4 %}<span class="hn-chip">{{ t }}</span>{% endfor -%}</span>
+          <span class="hn-card__stats">{{ post.attack.size }} {% if post.attack.size == 1 %}técnica{% else %}técnicas{% endif %}{% if post.findings %} · {{ post.findings.size }} {% if post.findings.size == 1 %}hallazgo{% else %}hallazgos{% endif %}{% endif %}</span>
+        </div>
+      </div>
+    </article>
+  {%- endfor %}
+  </div>
+  <div class="hn-empty" id="hn-empty" hidden>Ningún writeup coincide con esos filtros. <button type="button" class="hn-filters__clear" id="hn-clear2">Limpiar filtros</button></div>
+</div>
