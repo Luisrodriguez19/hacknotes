@@ -1,1 +1,1 @@
-{%- case include.c -%}{%- when "wifi" -%}Wi-Fi{%- when "ingenieria-social" -%}Ingeniería social{%- when "writeups" -%}Laboratorios{%- else -%}{{ include.c | capitalize }}{%- endcase -%}
+{%- case include.c -%}{%- when "wifi" -%}Wi-Fi{%- when "ingenieria-social" -%}Ingeniería social{%- when "writeups" -%}Laboratorios{%- when "metodologia" -%}Metodología{%- else -%}{{ include.c | capitalize }}{%- endcase -%}
