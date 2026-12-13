@@ -24,7 +24,7 @@ from pathlib import Path
 
 import webview  # pip install pywebview
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 BASE = Path.home() / "hackpilot"          # proyectos/evidencias del usuario
@@ -52,6 +52,7 @@ class Api:
     def __init__(self):
         self.proc = None
         self.cancelled = False
+        self.sudo_ok = False
         self.record = False
         self.logf = None
         self.ai_cmd = os.environ.get("HACKPILOT_AI", "claude -p")
@@ -437,6 +438,30 @@ class Api:
             except Exception:
                 pass
         return {"ok": True}
+
+    # ---------- doctor ----------
+    def check_tools(self):
+        """Devuelve el estado (instalado/falta) de las herramientas típicas."""
+        import shutil
+        tools = ["nmap", "gobuster", "ffuf", "feroxbuster", "nikto", "whatweb",
+                 "hydra", "enum4linux-ng", "smbclient", "smbmap", "searchsploit",
+                 "netexec", "evil-winrm", "kerbrute", "showmount", "impacket-psexec"]
+        return [{"name": t, "ok": bool(shutil.which(t))} for t in tools]
+
+    # ---------- sudo ----------
+    def unlock_sudo(self, pw):
+        """Valida la contraseña de sudo y cachea el timestamp (~15 min).
+        La contraseña se pasa por stdin a 'sudo -S -v', no se guarda ni se registra."""
+        try:
+            r = subprocess.run(["sudo", "-S", "-v"], input=(pw or "") + "\n",
+                               capture_output=True, text=True, timeout=10)
+            ok = r.returncode == 0
+            self.sudo_ok = ok
+            return {"ok": ok}
+        except Exception:
+            return {"ok": False}
+        finally:
+            pw = None
 
     def _autodetect(self, line):
         """Detecta puertos abiertos de la salida de nmap y actualiza el estado/UI."""

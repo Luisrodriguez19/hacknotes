@@ -59,7 +59,12 @@
       <a data-v="tools"><i class="ti ti-tools"></i> Herramientas</a>
       <a data-v="ref"><i class="ti ti-book"></i> Referencia</a>
       <a data-v="doctor"><i class="ti ti-stethoscope"></i> Doctor</a>
-      <div class="mode"><b>● Modo: Red Team</b><span>Nivel: Avanzado</span></div>
+      <div class="mode"><b>● Modo: Red Team</b><span id="mode-sub">Nivel: Aprendizaje</span>
+        <div id="lvl-sel" class="lvl-sel">
+          <button class="lv" data-lv="aprendizaje" title="Explica cada acción">Aprendizaje</button>
+          <button class="lv" data-lv="avanzado" title="Solo comandos, sin explicaciones">Avanzado</button>
+        </div>
+      </div>
     </nav>
 
     <main class="center" id="center">
@@ -98,6 +103,8 @@
           <span class="arrow"><i class="ti ti-chevron-right"></i></span>
           <div class="step pend" data-ph="rep"><div class="ico"><i class="ti ti-file-text"></i></div><b>Informe</b><small>Documentar</small><span class="chk"><i class="ti ti-circle"></i></span></div>
         </div>
+
+        <div id="phase-panel" class="panel hide" style="margin-bottom:12px"></div>
 
         <div class="grid4">
           <div class="panel">
@@ -156,7 +163,13 @@
     <div class="termtabs">
       <div class="termtab active"><i class="ti ti-terminal-2"></i> Terminal</div>
       <div class="termtab" data-go="evidencias"><i class="ti ti-folder"></i> Evidencias</div>
+      <div class="termtab" id="tt-copy"><i class="ti ti-copy"></i> Copiar</div>
+      <div class="termtab" id="tt-sudo"><i class="ti ti-lock-open"></i> sudo</div>
       <div class="termtab" id="tt-clear"><i class="ti ti-eraser"></i> Limpiar</div>
+    </div>
+    <div class="sudo-row hide" id="sudo-row">
+      <i class="ti ti-lock"></i><span>contraseña de sudo (no se guarda):</span>
+      <input type="password" id="sudo-pw" placeholder="escribe y Enter para desbloquear">
     </div>
     <div class="termbody" id="termbody">
 <div class="m">HackPilot — terminal real. Escribe un comando y Enter. (uso autorizado únicamente)</div>
@@ -175,7 +188,7 @@
     <span id="st-mode">Entorno: Pentest</span>
     <span class="spacer"></span>
     <span>Ctrl+K terminal · Ctrl+L limpiar · Ctrl+G grabar · Ctrl+S notas · Ctrl+C cancela · Ctrl +/- zoom · ia &lt;pregunta&gt;</span>
-    <span>HackPilot GUI v0.5</span>
+    <span>HackPilot GUI v0.6</span>
   </div>
 </div>
 <script src="app.js"></script>

@@ -113,6 +113,32 @@ body{background:var(--bg);color:var(--txt);font-family:"Segoe UI",system-ui,sans
 /* acciones por sección */
 .acts{margin-top:14px}
 .sugg-h{font-size:12px;font-weight:600;color:#dbe7f7;display:flex;align-items:center;gap:7px;margin-bottom:8px}
-.act-row{display:flex;flex-wrap:wrap;gap:8px}
+.act-row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
 .act-row .btn{cursor:pointer}
+.act-cell{display:flex;flex-direction:column;gap:3px}
+.act-line{display:flex;gap:6px;align-items:center}
+.act-desc{font-size:11px;color:var(--muted);max-width:230px;line-height:1.35}
 #nextstep .act-row{margin-top:2px}
+.intel-row{display:flex;gap:6px;align-items:center;margin:5px 0;flex-wrap:wrap}
+
+/* selección / copiar-pegar */
+.termbody,#notes-ta,textarea,input,code,.panel,.viewtitle,.act-desc{user-select:text;-webkit-user-select:text}
+
+/* selector de nivel */
+.lvl-sel{display:flex;gap:6px;margin-top:8px}
+.lvl-sel .lv{flex:1;background:transparent;border:1px solid var(--line);border-radius:7px;color:var(--muted);padding:5px 6px;font-size:11px;cursor:pointer;font-weight:600}
+.lvl-sel .lv:hover{border-color:var(--green);color:var(--green)}
+.lvl-sel .lv.on{background:#0b1f17;border-color:#1c5a3e;color:var(--green)}
+
+/* fila de sudo */
+.sudo-row{display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);font-size:11px;color:var(--amber)}
+.sudo-row.hide{display:none}
+.sudo-row i{color:var(--amber)}
+.sudo-row input{flex:1;max-width:320px;background:transparent;border:1px solid var(--line);border-radius:6px;color:#fff;padding:4px 8px;font-size:12px;outline:none}
+.sudo-row input:focus{border-color:var(--amber)}
+
+/* doctor */
+.doc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin:6px 0}
+.doc-item{display:flex;align-items:center;gap:7px;padding:6px 9px;border:1px solid var(--line);border-radius:7px;font-size:12px}
+.doc-item.ok{color:var(--green);border-color:#1c5a3e}
+.doc-item.no{color:var(--red);border-color:#5e1a2a}

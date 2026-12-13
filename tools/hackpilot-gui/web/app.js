@@ -1,6 +1,6 @@
 'use strict';
 // ---- estado local de la UI ----
-const UI = { cwd: '~', ports: [], findings: [], ip: null, name: null, running: false };
+const UI = { cwd: '~', ports: [], findings: [], ip: null, name: null, running: false, liveSugg: [] };
 const svcName = {};
 const hasBackend = () => !!(window.pywebview && window.pywebview.api);
 const api = () => window.pywebview.api;
@@ -44,7 +44,7 @@ function runCmd(v){
 
 // ---- puente backend → UI ----
 window.hpOn = function(event, p){
-  if(event==='line'){ termLine(p.t==='cmd'?'cmd':(p.t==='err'?'err':'out'), p.t==='cmd'?('$ '+p.s):p.s); }
+  if(event==='line'){ termLine(p.t==='cmd'?'cmd':(p.t==='err'?'err':'out'), p.t==='cmd'?('$ '+p.s):p.s); if(p.t!=='cmd') reactToLine(p.s); }
   else if(event==='done'){ setRunning(false); termLine('m','— fin (exit '+p.code+') —'); }
   else if(event==='cwd'){ UI.cwd=p; ps.textContent=promptStr(); }
   else if(event==='clear'){ body.innerHTML=''; }
@@ -98,6 +98,13 @@ function renderNextStep(){
   const row=document.createElement('div'); row.className='act-row';
   items.forEach(a=>{ const b=mkBtn(a[0],'var(--green)','#1c5a3e'); b.onclick=()=>{ runAction(a[1]); goTerm(); }; row.appendChild(b); });
   nx.appendChild(row);
+  if(UI.liveSugg && UI.liveSugg.length){
+    nx.appendChild(el('<div class="sugg-h" style="margin-top:12px"><i class="ti ti-bulb" style="color:var(--amber)"></i> Según la respuesta de la máquina</div>'));
+    UI.liveSugg.slice().reverse().forEach(([tip,acts])=>{
+      const t=el('<div class="muted" style="font-size:11px;margin:4px 0 2px"></div>'); t.textContent='• '+tip; nx.appendChild(t);
+      nx.appendChild(actRow(acts,{color:'var(--amber)',border:'#5e3f12',focusTerm:true}));
+    });
+  }
   if(UI.intel && UI.intel.next && UI.intel.next.length){
     const t=el('<div style="margin-top:8px;font-size:11px" class="muted"></div>');
     t.innerHTML=UI.intel.next.map(n=>'→ '+esc(n)).join('<br>');
@@ -114,6 +121,7 @@ function refreshProgress(){
 $('#btn-fijar').onclick=()=>{
   const name=$('#in-name').value.trim(), ip=$('#in-ip').value.trim(), dom=$('#in-dom').value.trim();
   UI.ip=ip||null; UI.name=name||null;
+  SEEN_REACT.clear(); UI.liveSugg=[];
   $('#s-ip').textContent=(ip||'—')+(dom?(' · '+dom):''); $('#s-name').textContent=name||'—';
   $('#st-ip').textContent=ip||'sin objetivo';
   if(hasBackend()) api().set_target(name,ip,dom).then(st=>{ if(st&&st.cwd){UI.cwd=st.cwd;ps.textContent=promptStr();} loadNotes(); });
@@ -165,19 +173,56 @@ document.querySelectorAll('#nav a').forEach(a=>a.onclick=()=>{
 });
 function renderIntel(){
   const box=$('#gv-desc'); const p=UI.intel;
-  if(!p){ box.innerHTML='<span class="muted">Aún no hay análisis. Fija el objetivo y pulsa <b style="color:var(--green)">⚡ Analizar</b> (arriba). HackPilot corre el recon y te identifica puertos, versiones, exploits, shares, mounts y el siguiente paso.</span>'; return; }
-  const sect=(t,inner)=>`<div class="panel" style="margin-bottom:10px"><h3>${t}</h3>${inner}</div>`;
-  let svc=p.services.length? '<table style="width:100%;font-size:12px;border-collapse:collapse"><tr style="color:var(--muted);text-align:left"><th style="padding:4px">Puerto</th><th>Servicio</th><th>Versión</th></tr>'+p.services.map(s=>`<tr style="border-top:1px solid #15202f"><td style="padding:4px"><b>${esc(s.port)}</b>/tcp</td><td>${esc(s.name)}</td><td>${esc((s.product+' '+s.version).trim())||'—'}</td></tr>`).join('')+'</table>' : '<span class="muted">sin servicios</span>';
-  let exp=p.exploits.length? p.exploits.map(e=>`<div style="padding:5px 0;border-bottom:1px solid #15202f"><b style="color:var(--amber)">${esc(e.service)}</b> — ${e.count} exploit(s)<br><span class="muted" style="font-size:11px">${e.top.map(esc).join('<br>')}</span></div>`).join('') : '<span class="muted">sin exploits conocidos para las versiones detectadas</span>';
-  let sh=p.shares.length? p.shares.map(s=>`<code>${esc(s)}</code>`).join(' · ') : '<span class="muted">—</span>';
-  let mo=p.mounts.length? p.mounts.map(s=>`<code>${esc(s)}</code>`).join(' · ') : '<span class="muted">—</span>';
-  let nx=p.next.map(n=>`<div style="padding:3px 0">→ ${esc(n)}</div>`).join('');
-  box.innerHTML =
-    sect(`<i class="ti ti-server-2"></i> Servicios y versiones · ${p.ports.length} puertos`, svc)+
-    sect(`<i class="ti ti-bug" style="color:var(--amber)"></i> Exploits sugeridos (searchsploit)`, exp)+
-    sect(`<i class="ti ti-folder-share"></i> Shares SMB`, sh)+
-    sect(`<i class="ti ti-database-share"></i> Mounts NFS`, mo)+
-    sect(`<i class="ti ti-arrow-guide" style="color:var(--green)"></i> Siguiente paso`, nx);
+  if(!p){ box.innerHTML='<span class="muted">Aún no hay análisis. Fija el objetivo y pulsa <b style="color:var(--green)">⚡ Analizar</b> (arriba). HackPilot corre el recon y te identifica puertos, versiones, exploits, shares, mounts y <b>cómo atacarlos</b>.</span>'; return; }
+  box.innerHTML='';
+  const sect=(t)=>{ const d=el('<div class="panel" style="margin-bottom:10px"></div>'); d.appendChild(el('<h3>'+t+'</h3>')); return d; };
+  // servicios
+  const s1=sect('<i class="ti ti-server-2"></i> Servicios y versiones · '+p.ports.length+' puertos');
+  if(p.services.length){ s1.insertAdjacentHTML('beforeend','<table style="width:100%;font-size:12px;border-collapse:collapse"><tr style="color:var(--muted);text-align:left"><th style="padding:4px">Puerto</th><th>Servicio</th><th>Versión</th></tr>'+p.services.map(s=>`<tr style="border-top:1px solid #15202f"><td style="padding:4px"><b>${esc(s.port)}</b>/tcp</td><td>${esc(s.name)}</td><td>${esc((s.product+' '+s.version).trim())||'—'}</td></tr>`).join('')+'</table>'); } else s1.insertAdjacentHTML('beforeend','<span class="muted">sin servicios</span>');
+  box.appendChild(s1);
+  // exploits (con botón buscar)
+  const s2=sect('<i class="ti ti-bug" style="color:var(--amber)"></i> Exploits sugeridos (searchsploit)');
+  if(p.exploits.length){ p.exploits.forEach(e=>{ const r=el('<div style="padding:6px 0;border-bottom:1px solid #15202f"></div>'); r.appendChild(el('<div><b style="color:var(--amber)">'+esc(e.service)+'</b> — '+e.count+' exploit(s)</div>')); if(e.top&&e.top.length) r.appendChild(el('<div class="muted" style="font-size:11px">'+e.top.map(esc).join('<br>')+'</div>')); const b=mkBtn('Buscar en searchsploit','var(--amber)','#5e3f12'); b.onclick=()=>{ runAction('searchsploit '+e.service); goTerm(); }; const ln=el('<div class="act-line" style="margin-top:5px"></div>'); ln.appendChild(b); r.appendChild(ln); s2.appendChild(r); }); } else s2.insertAdjacentHTML('beforeend','<span class="muted">sin exploits conocidos para las versiones detectadas</span>');
+  box.appendChild(s2);
+  // shares SMB -> cómo atacarlos
+  const s3=sect('<i class="ti ti-folder-share"></i> Shares SMB — cómo atacarlos');
+  if(p.shares.length){ p.shares.forEach(sh=>{ const name=(String(sh).match(/[\w$.\-]+/)||[sh])[0]; const r=el('<div class="intel-row"></div>'); r.appendChild(el('<code style="min-width:120px">'+esc(sh)+'</code>')); const b1=mkBtn('Conectar','var(--green)','#1c5a3e'); b1.onclick=()=>{ runAction('smbclient //{IP}/'+name+' -N'); goTerm(); }; const b2=mkBtn('Ver permisos','var(--cyan)','var(--line)'); b2.onclick=()=>{ runAction('smbmap -H {IP}'); goTerm(); }; r.appendChild(b1); r.appendChild(b2); s3.appendChild(r); }); } else s3.insertAdjacentHTML('beforeend','<span class="muted">—</span>');
+  box.appendChild(s3);
+  // mounts NFS -> cómo atacarlos
+  const s4=sect('<i class="ti ti-database-share"></i> Mounts NFS — cómo atacarlos');
+  if(p.mounts.length){ p.mounts.forEach(m=>{ const path=(String(m).match(/\/[^\s*]+/)||['/'])[0]; const mp='/mnt/'+(path.split('/').filter(Boolean).pop()||'nfs'); const r=el('<div class="intel-row"></div>'); r.appendChild(el('<code style="min-width:120px">'+esc(m)+'</code>')); const b1=mkBtn('Montar','var(--green)','#1c5a3e'); b1.onclick=()=>{ runAction('sudo mkdir -p '+mp+' && sudo mount -t nfs {IP}:'+path+' '+mp); goTerm(); }; const b2=mkBtn('Ver exports','var(--cyan)','var(--line)'); b2.onclick=()=>{ runAction('showmount -e {IP}'); goTerm(); }; r.appendChild(b1); r.appendChild(b2); s4.appendChild(r); }); } else s4.insertAdjacentHTML('beforeend','<span class="muted">—</span>');
+  box.appendChild(s4);
+  // siguiente paso
+  const s5=sect('<i class="ti ti-arrow-guide" style="color:var(--green)"></i> Siguiente paso'); s5.insertAdjacentHTML('beforeend', (p.next||[]).map(n=>'<div style="padding:3px 0">→ '+esc(n)+'</div>').join('')||'<span class="muted">—</span>'); box.appendChild(s5);
+}
+function renderDoctor(){
+  const box=$('#gv-desc');
+  box.insertAdjacentHTML('beforeend','<p class="muted" id="doc-msg">Comprobando herramientas…</p>');
+  const paint=(tools)=>{
+    const msg=$('#doc-msg'); if(msg) msg.remove();
+    const wrap=document.createElement('div');
+    const miss=tools.filter(t=>!t.ok);
+    const grid=el('<div class="doc-grid"></div>');
+    tools.forEach(t=>{ grid.appendChild(el('<div class="doc-item '+(t.ok?'ok':'no')+'"><i class="ti '+(t.ok?'ti-circle-check':'ti-circle-x')+'"></i> '+esc(t.name)+'</div>')); });
+    wrap.appendChild(el('<div class="sugg-h"><i class="ti ti-stethoscope"></i> Estado de herramientas — '+(tools.length-miss.length)+'/'+tools.length+' instaladas</div>'));
+    wrap.appendChild(grid);
+    if(miss.length){
+      wrap.appendChild(el('<div class="sugg-h" style="margin-top:14px;color:var(--red)">Faltan: '+miss.map(t=>esc(t.name)).join(', ')+'</div>'));
+      const names=miss.map(t=>t.name);
+      const apt=names.filter(n=>!['netexec','evil-winrm'].includes(n));
+      const row=document.createElement('div'); row.className='act-row';
+      if(apt.length){ const b=mkBtn('Instalar faltantes (apt)','var(--green)','#1c5a3e'); b.onclick=()=>{ runAction('sudo apt update && sudo apt install -y '+apt.join(' ')); goTerm(); }; row.appendChild(b); }
+      if(names.includes('netexec')){ const b=mkBtn('Arreglar netexec','var(--amber)','#5e3f12'); b.onclick=()=>{ runAction('pipx install netexec || pip install --break-system-packages -U netexec'); goTerm(); }; row.appendChild(b); }
+      if(names.includes('evil-winrm')){ const b=mkBtn('Instalar evil-winrm','var(--amber)','#5e3f12'); b.onclick=()=>{ runAction('sudo apt install -y evil-winrm || gem install evil-winrm'); goTerm(); }; row.appendChild(b); }
+      wrap.appendChild(row);
+      wrap.appendChild(el('<p class="muted" style="margin-top:8px;font-size:11px">Instalar pide sudo: usa el botón 🔓 sudo de la terminal para desbloquearlo.</p>'));
+    } else { wrap.appendChild(el('<p class="muted" style="margin-top:10px">Todo listo. No falta nada. 🎉</p>')); }
+    box.appendChild(wrap);
+  };
+  if(hasBackend() && api().check_tools){ api().check_tools().then(paint); }
+  else { // fallback: nombres típicos marcados como desconocidos
+    paint(['nmap','gobuster','ffuf','feroxbuster','nikto','whatweb','hydra','enum4linux-ng','smbclient','smbmap','searchsploit','netexec','evil-winrm','kerbrute','showmount'].map(n=>({name:n,ok:false})));
+  }
 }
 const anBtn=document.getElementById('btn-analyze');
 if(anBtn) anBtn.onclick=()=>{
@@ -319,6 +364,65 @@ function contextActions(view){
   });
   return out;
 }
+// ---- nivel (aprendizaje / avanzado) ----
+UI.level = localStorage.getItem('hp_level') || 'aprendizaje';
+function setLevel(lv){ UI.level=lv; localStorage.setItem('hp_level',lv);
+  document.querySelectorAll('#lvl-sel .lv').forEach(b=>b.classList.toggle('on', b.dataset.lv===lv));
+  const sub=$('#mode-sub'); if(sub) sub.textContent='Nivel: '+(lv==='avanzado'?'Avanzado':'Aprendizaje');
+  const act=document.querySelector('#nav a.active'); if(act && act.dataset.v!=='dashboard') act.click();
+}
+// explicación corta por herramienta (modo aprendizaje)
+const TOOL_DESC=[
+  [/^ping /,'Comprueba si el host está vivo (responde).'],
+  [/nmap .*-p-/,'Escanea los 65535 puertos TCP para ver cuáles están abiertos.'],
+  [/nmap .*-sVC|nmap .*-sV/,'Detecta servicio y versión de cada puerto y corre scripts por defecto.'],
+  [/--script vuln/,'Busca vulnerabilidades conocidas con los scripts NSE de nmap.'],
+  [/gobuster|ffuf|feroxbuster/,'Fuerza bruta de rutas/directorios ocultos del servidor web.'],
+  [/nikto/,'Escáner web: detecta configuraciones y fallos comunes.'],
+  [/whatweb/,'Identifica tecnologías y CMS del sitio web.'],
+  [/enum4linux/,'Enumera usuarios, grupos y shares vía SMB/RPC.'],
+  [/smbclient .*-L/,'Lista los recursos compartidos (shares) SMB del objetivo.'],
+  [/smbclient \/\//,'Se conecta a un share SMB para navegar y descargar archivos.'],
+  [/smbmap/,'Muestra los shares SMB y tus permisos (lectura/escritura) en cada uno.'],
+  [/showmount/,'Lista los exports NFS que comparte el objetivo.'],
+  [/mount -t nfs/,'Monta el export NFS en tu Kali para leer sus archivos.'],
+  [/searchsploit/,'Busca exploits públicos para el servicio/versión detectado.'],
+  [/hydra/,'Fuerza bruta de credenciales contra un servicio (SSH, web…).'],
+  [/sudo -l/,'Muestra qué puedes ejecutar como root con sudo (posible escalada).'],
+  [/-perm -4000/,'Busca binarios SUID: corren como su dueño, posible vía a root.'],
+  [/getcap/,'Lista capabilities de binarios (otra vía de escalada).'],
+  [/linpeas/,'Automatiza la búsqueda de vías de escalada de privilegios.'],
+  [/msfconsole/,'Abre Metasploit para usar módulos y exploits.'],
+  [/sqlmap/,'Detecta y explota inyección SQL automáticamente.'],
+  [/GetNPUsers/,'AS-REP Roasting: saca hashes de cuentas sin preauth de Kerberos.'],
+  [/kerbrute/,'Enumera usuarios válidos del dominio vía Kerberos.'],
+  [/secretsdump/,'Vuelca hashes del dominio (NTDS.DIT) si tienes privilegios.'],
+  [/evil-winrm/,'Shell remota en Windows vía WinRM (con credencial o hash).'],
+  [/impacket-psexec|impacket-wmiexec/,'Ejecución remota en Windows con credenciales válidas.'],
+  [/bloodhound/,'Mapea el Active Directory para hallar rutas de ataque.'],
+  [/nc -lvnp|rlwrap/,'Deja un listener esperando la reverse shell del objetivo.'],
+  [/dev\/tcp|pty\.spawn|http\.server|ftp /,'Parte de obtener/estabilizar acceso o transferir archivos.'],
+];
+function explainCmd(cmd){ for(const [re,d] of TOOL_DESC){ if(re.test(cmd)) return d; } return ''; }
+
+// ---- motor adaptativo: reacciona a la salida de la máquina ----
+const SEEN_REACT=new Set();
+const REACT_RULES=[
+  {id:'root', re:/uid=0\(root\)|\broot@[\w.-]+:\~/, tip:'¡Acceso root! Captura la flag y documenta.', acts:[['Leer root.txt','cat /root/root.txt'],['id','id']]},
+  {id:'wwwdata', re:/uid=\d+\(www-data\)|www-data@/i, tip:'Shell como www-data → ahora escala privilegios.', acts:[['sudo -l','sudo -l'],['Buscar SUID','find / -perm -4000 -type f 2>/dev/null'],['linpeas','wget https://github.com/peass-ng/PEASS-ng/releases/latest/download/linpeas.sh -O /tmp/lp.sh && bash /tmp/lp.sh']]},
+  {id:'usershell', re:/\buid=\d+\((?!root\b|www-data\b)\w+\)/, tip:'Shell de usuario → enumera para escalar.', acts:[['sudo -l','sudo -l'],['Buscar SUID','find / -perm -4000 -type f 2>/dev/null'],['Grupos','id']]},
+  {id:'ftpanon', re:/Anonymous login successful|230.*[Aa]nonymous/, tip:'FTP anónimo permitido → descarga el contenido.', acts:[['Entrar anónimo','ftp {IP}'],['Descargar todo','wget -r ftp://anonymous:anonymous@{IP}/']]},
+  {id:'smbshare', re:/Sharename|Disk {2,}|IPC\$/, tip:'Shares SMB visibles → conéctate a los interesantes.', acts:[['Conectar a share','smbclient //{IP}/<share> -N'],['Permisos (smbmap)','smbmap -H {IP}']]},
+  {id:'nfs', re:/Export list for|\/\w+ +\*|\(everyone\)/, tip:'Export NFS detectado → móntalo para leerlo.', acts:[['Ver exports','showmount -e {IP}'],['Montar','sudo mkdir -p /mnt/nfs && sudo mount -t nfs {IP}:<ruta> /mnt/nfs']]},
+  {id:'idrsa', re:/BEGIN (RSA|OPENSSH) PRIVATE KEY|id_rsa/, tip:'Clave SSH encontrada → úsala para entrar.', acts:[['Permisos','chmod 600 id_rsa'],['Conectar','ssh -i id_rsa <user>@{IP}']]},
+  {id:'cve', re:/CVE-\d{4}-\d{3,}/, tip:'Se mencionó un CVE → busca su exploit.', acts:[['Buscar exploit','searchsploit <producto versión>']]},
+  {id:'asrep', re:/\$krb5asrep\$|svc-admin|backup@/i, tip:'Rastro de Kerberos/AD → AS-REP roasting.', acts:[['AS-REP roast','impacket-GetNPUsers {DOM}/ -no-pass -usersfile users.txt -dc-ip {IP} -request -format hashcat'],['Crackear (hashcat)','hashcat -m 18200 hash.txt /usr/share/wordlists/rockyou.txt']]},
+  {id:'creds', re:/'password'\s*=>|password\s*[:=]\s*\S{3,}/i, tip:'Posibles credenciales en la salida → pruébalas.', acts:[['Probar por SSH','ssh <user>@{IP}'],['Probar SMB','netexec smb {IP} -u <user> -p <pass>'],['Probar su','su root']]},
+];
+function reactToLine(s){ if(!s) return;
+  REACT_RULES.forEach(r=>{ if(SEEN_REACT.has(r.id)) return; if(r.re.test(s)){ SEEN_REACT.add(r.id); UI.liveSugg.push([r.tip,r.acts]); termLine('m','💡 '+r.tip); if(UI.ip) renderNextStep(); } });
+}
+
 const subCmd=c=>String(c).replace(/\{IP\}/g,UI.ip||'<IP>').replace(/\{DOM\}/g,($('#in-dom').value.trim()||'<DOM>')).replace(/\{LHOST\}/g,UI.lhost||'<LHOST>');
 function runAction(raw){
   if(raw==='__analyze__'){ const b=$('#btn-analyze'); if(b)b.click(); return; }
@@ -327,30 +431,38 @@ function runAction(raw){
   launch(s);
 }
 function mkBtn(label,color,border){ const b=el('<button class="btn"><i class="ti ti-player-play" style="font-size:12px;vertical-align:-1px"></i> '+esc(label)+'</button>'); b.style.color=color; b.style.borderColor=border; return b; }
-function renderActions(v){
+function actRow(list,opts){
+  opts=opts||{}; const row=document.createElement('div'); row.className='act-row';
+  const learn = UI.level==='aprendizaje';
+  list.forEach(a=>{
+    const cell=document.createElement('div'); cell.className='act-cell';
+    const line=document.createElement('div'); line.className='act-line';
+    const b=mkBtn(a[0], opts.color||'var(--cyan)', opts.border||'var(--line)'); b.onclick=()=>{ runAction(a[1]); if(opts.focusTerm) goTerm(); };
+    line.appendChild(b);
+    if(opts.edit){ const e2=el('<button class="btn" title="editar antes de ejecutar"><i class="ti ti-pencil"></i></button>'); e2.style.color='var(--muted)'; e2.style.borderColor='var(--line)'; e2.style.padding='6px 8px'; e2.onclick=()=>{ cmdIn.value=subCmd(a[1]); cmdIn.focus(); }; line.appendChild(e2); }
+    cell.appendChild(line);
+    if(learn){ const d=a[2]||explainCmd(a[1]); if(d){ const dd=el('<span class="act-desc"></span>'); dd.textContent=d; cell.appendChild(dd); } }
+    row.appendChild(cell);
+  });
+  return row;
+}
+function buildActions(v, box, opts){
+  opts=opts||{};
   const base=ACTIONS[v]||[], ctx=contextActions(v);
-  if(!base.length && !ctx.length) return;
-  const box=$('#gv-desc'), wrap=document.createElement('div'); wrap.className='acts';
+  if(!base.length && !ctx.length){ if(opts.emptyMsg){ const p=el('<p class="muted" style="margin-top:8px"></p>'); p.textContent=opts.emptyMsg; box.appendChild(p);} return; }
+  const wrap=document.createElement('div'); wrap.className='acts';
   if(ctx.length){
     wrap.appendChild(el('<div class="sugg-h"><i class="ti ti-sparkles" style="color:var(--green)"></i> Sugerido para tu objetivo <span class="muted" style="font-weight:400">· según lo detectado</span></div>'));
-    const row=document.createElement('div'); row.className='act-row';
-    ctx.forEach(a=>{ const b=mkBtn(a[0],'var(--green)','#1c5a3e'); b.onclick=()=>runAction(a[1]); row.appendChild(b); });
-    wrap.appendChild(row);
+    wrap.appendChild(actRow(ctx,{color:'var(--green)',border:'#1c5a3e',focusTerm:true}));
   }
   if(base.length){
     wrap.appendChild(el('<div class="sugg-h" style="margin-top:14px"><i class="ti ti-list"></i> Catálogo</div>'));
-    const row=document.createElement('div'); row.className='act-row';
-    base.forEach(a=>{
-      const b=mkBtn(a[0],'var(--cyan)','var(--line)'); b.onclick=()=>runAction(a[1]);
-      const e2=el('<button class="btn" title="editar antes de ejecutar"><i class="ti ti-pencil"></i></button>'); e2.style.color='var(--muted)'; e2.style.borderColor='var(--line)'; e2.style.padding='6px 8px';
-      e2.onclick=()=>{ cmdIn.value=subCmd(a[1]); cmdIn.focus(); };
-      row.appendChild(b); row.appendChild(e2);
-    });
-    wrap.appendChild(row);
+    wrap.appendChild(actRow(base,{color:'var(--cyan)',border:'var(--line)',edit:true}));
   }
-  wrap.appendChild(el('<p class="muted" style="margin-top:10px;font-size:11px">▶ ejecuta al instante · ✎ lo carga en la terminal para editarlo. Las sugerencias verdes cambian según los puertos/servicios detectados.</p>'));
+  wrap.appendChild(el('<p class="muted" style="margin-top:10px;font-size:11px">▶ ejecuta al instante · ✎ edítalo antes en la terminal. '+(UI.level==='aprendizaje'?'Modo aprendizaje: cada acción trae su explicación.':'Las sugerencias verdes cambian según lo detectado.')+'</p>'));
   box.appendChild(wrap);
 }
+function renderActions(v){ if(v==='doctor'){ renderDoctor(); return; } buildActions(v, $('#gv-desc')); }
 function renderVulns(){
   const box=$('#gv-desc');
   if(!UI.findings.length){ box.innerHTML='<span class="muted">Sin vulnerabilidades aún. Corre <b>nmap -sV --script vuln -oA nmap/vuln {IP}</b> y se llenan solas.</span>'; return; }
@@ -408,23 +520,47 @@ document.addEventListener('keydown', e=>{
   else if(k==='s'){ saveNotes(); e.preventDefault(); }
 });
 
-// ---- zoom (botones A- / A+, Ctrl + / Ctrl - / Ctrl 0, y Ctrl+rueda) ----
+// ---- zoom (transform scale: compatible con WebKitGTK/pywebview) ----
 let _zoom = parseFloat(localStorage.getItem('hp_zoom')) || 1;
+const appEl=document.querySelector('.app');
 function zlbl(){ const l=$('#z-lbl'); if(l) l.textContent=Math.round(_zoom*100)+'%'; }
-function applyZoom(){ _zoom=Math.min(2,Math.max(0.6,_zoom)); document.body.style.zoom=_zoom; document.documentElement.style.zoom=_zoom; localStorage.setItem('hp_zoom',_zoom); zlbl(); }
+function applyZoom(){
+  _zoom=Math.min(2,Math.max(0.6,Math.round(_zoom*100)/100));
+  if(appEl){ appEl.style.transformOrigin='top left'; appEl.style.transform='scale('+_zoom+')'; appEl.style.width=(100/_zoom)+'%'; appEl.style.height=(100/_zoom)+'vh'; }
+  localStorage.setItem('hp_zoom',_zoom); zlbl();
+}
 applyZoom();
 { const zi=$('#z-in'),zo=$('#z-out'); if(zi)zi.onclick=()=>{_zoom+=0.1;applyZoom();}; if(zo)zo.onclick=()=>{_zoom-=0.1;applyZoom();}; }
-// ---- fases clicables (saltan a su sección) ----
+
+// ---- fases clicables: abren panel de acciones ejecutables de esa fase ----
 const PH_SEC={recon:'scanner',enum:'servicios',exp:'exploit',post:'privesc',rep:'informes'};
-document.querySelectorAll('.flow .step').forEach(s=>{ s.style.cursor='pointer'; s.title='Ir a esta fase'; s.onclick=()=>{ const sec=PH_SEC[s.dataset.ph]; if(sec) goSection(sec); }; });
-// ---- redimensionar paneles (persistente) ----
+const PH_NAME={recon:'Reconocimiento',enum:'Enumeración',exp:'Explotación',post:'Post-explotación',rep:'Informe'};
+function openPhasePanel(ph){
+  const pan=$('#phase-panel'); if(!pan) return;
+  const view=PH_SEC[ph];
+  if(pan.dataset.ph===ph && !pan.classList.contains('hide')){ pan.classList.add('hide'); pan.dataset.ph=''; return; }
+  pan.dataset.ph=ph; pan.classList.remove('hide'); pan.innerHTML='';
+  const head=el('<div class="sugg-h"><i class="ti ti-player-play" style="color:var(--cyan)"></i> '+PH_NAME[ph]+' — acciones <span class="ttl-r">abrir sección ↗</span></div>');
+  head.querySelector('.ttl-r').onclick=()=>goSection(view);
+  pan.appendChild(head);
+  buildActions(view, pan, {emptyMsg:'Aún no hay nada detectado para esta fase. Fija el objetivo y pulsa Analizar; las sugerencias aparecerán aquí.'});
+}
+document.querySelectorAll('.flow .step').forEach(s=>{ s.style.cursor='pointer'; s.title='Ver acciones de esta fase'; s.onclick=()=>openPhasePanel(s.dataset.ph); });
+
+// ---- redimensionar paneles (pointer events, persistente) ----
 (function(){
   const root=document.documentElement.style;
   const rt=localStorage.getItem('hp_termh'); if(rt) root.setProperty('--termh',rt);
   const rr=localStorage.getItem('hp_rightw'); if(rr) root.setProperty('--rightw',rr);
-  function drag(handle,move){ if(!handle)return; handle.addEventListener('mousedown',e=>{ e.preventDefault(); const mv=ev=>move(ev); const up=()=>{document.removeEventListener('mousemove',mv);document.removeEventListener('mouseup',up);document.body.style.userSelect='';}; document.body.style.userSelect='none'; document.addEventListener('mousemove',mv); document.addEventListener('mouseup',up); }); }
-  drag($('#rsz-term'), ev=>{ const h=Math.min(window.innerHeight-170,Math.max(90,window.innerHeight-ev.clientY-26)); root.setProperty('--termh',h+'px'); localStorage.setItem('hp_termh',h+'px'); });
-  drag($('#rsz-right'), ev=>{ const w=Math.min(520,Math.max(170,window.innerWidth-ev.clientX)); root.setProperty('--rightw',w+'px'); localStorage.setItem('hp_rightw',w+'px'); });
+  function drag(handle,move){ if(!handle)return;
+    handle.addEventListener('pointerdown',e=>{ e.preventDefault(); try{handle.setPointerCapture(e.pointerId);}catch(_){}
+      const mv=ev=>move(ev);
+      const up=()=>{ handle.removeEventListener('pointermove',mv); handle.removeEventListener('pointerup',up); };
+      handle.addEventListener('pointermove',mv); handle.addEventListener('pointerup',up);
+    });
+  }
+  drag($('#rsz-term'), ev=>{ const h=Math.min(window.innerHeight/_zoom-150,Math.max(90,(window.innerHeight-ev.clientY)/_zoom-26)); root.setProperty('--termh',Math.round(h)+'px'); localStorage.setItem('hp_termh',Math.round(h)+'px'); });
+  drag($('#rsz-right'), ev=>{ const w=Math.min(560,Math.max(170,(window.innerWidth-ev.clientX)/_zoom)); root.setProperty('--rightw',Math.round(w)+'px'); localStorage.setItem('hp_rightw',Math.round(w)+'px'); });
 })();
 document.addEventListener('keydown', e=>{
   if(!e.ctrlKey) return;
@@ -434,6 +570,24 @@ document.addEventListener('keydown', e=>{
 });
 document.addEventListener('wheel', e=>{ if(e.ctrlKey){ _zoom+=(e.deltaY<0?0.1:-0.1); applyZoom(); e.preventDefault(); } }, {passive:false});
 
+// ---- nivel: botones ----
+document.querySelectorAll('#lvl-sel .lv').forEach(b=>b.onclick=()=>setLevel(b.dataset.lv));
+
+// ---- copiar/pegar en la terminal ----
+function copyText(t){ try{ if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(t); return; } }catch(e){} const ta=document.createElement('textarea'); ta.value=t; ta.style.position='fixed'; ta.style.left='-9999px'; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy');}catch(_){} ta.remove(); }
+{ const c=$('#tt-copy'); if(c) c.onclick=()=>{ let t=String(window.getSelection()||''); if(!t) t=body.innerText; copyText(t); termLine('m','• copiado al portapapeles'+(String(window.getSelection()||'')?' (selección)':' (toda la salida)')); }; }
+
+// ---- sudo: desbloquear con contraseña (se usa sudo -S, no se guarda ni se registra) ----
+{ const sb=$('#tt-sudo'), row=$('#sudo-row'), inp=$('#sudo-pw');
+  if(sb&&row&&inp){
+    sb.onclick=()=>{ row.classList.toggle('hide'); if(!row.classList.contains('hide')) inp.focus(); };
+    inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ const pw=inp.value; inp.value=''; row.classList.add('hide');
+      if(hasBackend()&&api().unlock_sudo){ api().unlock_sudo(pw).then(r=>{ termLine('m', r&&r.ok?'• sudo desbloqueado (válido ~15 min)':'• no se pudo desbloquear sudo (¿contraseña incorrecta?)'); }); }
+      else termLine('m','• (demo) sudo solo con backend'); }
+      else if(e.key==='Escape'){ inp.value=''; row.classList.add('hide'); } });
+  }
+}
+
 // init
-refreshPhases(); refreshProgress();
+refreshPhases(); refreshProgress(); setLevel(UI.level);
 window.addEventListener('pywebviewready', ()=>{ api().get_state().then(st=>{ if(st){ if(st.cwd){UI.cwd=st.cwd;ps.textContent=promptStr();} if(st.lhost){UI.lhost=st.lhost;} } }); loadNotes(); });
