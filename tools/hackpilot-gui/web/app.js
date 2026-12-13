@@ -4,6 +4,15 @@ const UI = { cwd: '~', ports: [], findings: [], ip: null, name: null, running: f
 const svcName = {};
 const hasBackend = () => !!(window.pywebview && window.pywebview.api);
 const api = () => window.pywebview.api;
+// almacenamiento seguro: usa localStorage si existe; si el motor lo deshabilita (WebKitGTK), usa memoria
+const LS = (function(){
+  try{ var s=window.localStorage; var k='__hp_t'; s.setItem(k,'1'); s.removeItem(k); return s; }
+  catch(e){ var m={}; return {
+    getItem:function(k){ return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null; },
+    setItem:function(k,v){ m[k]=String(v); },
+    removeItem:function(k){ delete m[k]; }
+  }; }
+})();
 
 const $ = s => document.querySelector(s);
 const el = (h) => { const d = document.createElement('div'); d.innerHTML = h; return d.firstElementChild; };
@@ -366,8 +375,8 @@ function contextActions(view){
   return out;
 }
 // ---- nivel (aprendizaje / avanzado) ----
-UI.level = localStorage.getItem('hp_level') || 'aprendizaje';
-function setLevel(lv){ UI.level=lv; localStorage.setItem('hp_level',lv);
+UI.level = LS.getItem('hp_level') || 'aprendizaje';
+function setLevel(lv){ UI.level=lv; LS.setItem('hp_level',lv);
   document.querySelectorAll('#lvl-sel .lv').forEach(b=>b.classList.toggle('on', b.dataset.lv===lv));
   const sub=$('#mode-sub'); if(sub) sub.textContent='Nivel: '+(lv==='avanzado'?'Avanzado':'Aprendizaje');
   const act=document.querySelector('#nav a.active'); if(act && act.dataset.v!=='dashboard') act.click();
@@ -557,13 +566,13 @@ document.addEventListener('keydown', e=>{
 });
 
 // ---- zoom (transform scale sobre .app; vw/vh para máxima compatibilidad) ----
-let _zoom = parseFloat(localStorage.getItem('hp_zoom')) || 1;
+let _zoom = parseFloat(LS.getItem('hp_zoom')) || 1;
 const appEl=document.querySelector('.app');
 function zlbl(){ const l=$('#z-lbl'); if(l) l.textContent=Math.round(_zoom*100)+'%'; }
 function applyZoom(){
   _zoom=Math.min(2,Math.max(0.6,Math.round(_zoom*100)/100));
   if(appEl){ appEl.style.transformOrigin='0 0'; appEl.style.transform=(_zoom===1?'none':'scale('+_zoom+')'); appEl.style.width=(100/_zoom)+'vw'; appEl.style.height=(100/_zoom)+'vh'; }
-  localStorage.setItem('hp_zoom',_zoom); zlbl();
+  LS.setItem('hp_zoom',_zoom); zlbl();
 }
 function zoomBy(d){ _zoom+=d; applyZoom(); termLine('m','zoom → '+Math.round(_zoom*100)+'%'); }
 applyZoom();
@@ -589,8 +598,8 @@ document.querySelectorAll('.flow .step').forEach(s=>{ s.style.cursor='pointer'; 
 // ---- redimensionar paneles (mouse events a nivel documento = máxima compatibilidad) ----
 (function(){
   const root=document.documentElement.style;
-  const rt=localStorage.getItem('hp_termh'); if(rt) root.setProperty('--termh',rt);
-  const rr=localStorage.getItem('hp_rightw'); if(rr) root.setProperty('--rightw',rr);
+  const rt=LS.getItem('hp_termh'); if(rt) root.setProperty('--termh',rt);
+  const rr=LS.getItem('hp_rightw'); if(rr) root.setProperty('--rightw',rr);
   function drag(handle,move){
     if(!handle) return;
     handle.addEventListener('mousedown',e=>{
@@ -601,8 +610,8 @@ document.querySelectorAll('.flow .step').forEach(s=>{ s.style.cursor='pointer'; 
       document.addEventListener('mouseup',onUp,true);
     });
   }
-  drag($('#rsz-term'), ev=>{ let h=(window.innerHeight-ev.clientY)/_zoom-26; h=Math.min(window.innerHeight/_zoom-150,Math.max(90,h)); root.setProperty('--termh',Math.round(h)+'px'); localStorage.setItem('hp_termh',Math.round(h)+'px'); });
-  drag($('#rsz-right'), ev=>{ let w=(window.innerWidth-ev.clientX)/_zoom; w=Math.min(560,Math.max(170,w)); root.setProperty('--rightw',Math.round(w)+'px'); localStorage.setItem('hp_rightw',Math.round(w)+'px'); });
+  drag($('#rsz-term'), ev=>{ let h=(window.innerHeight-ev.clientY)/_zoom-26; h=Math.min(window.innerHeight/_zoom-150,Math.max(90,h)); root.setProperty('--termh',Math.round(h)+'px'); LS.setItem('hp_termh',Math.round(h)+'px'); });
+  drag($('#rsz-right'), ev=>{ let w=(window.innerWidth-ev.clientX)/_zoom; w=Math.min(560,Math.max(170,w)); root.setProperty('--rightw',Math.round(w)+'px'); LS.setItem('hp_rightw',Math.round(w)+'px'); });
 })();
 document.addEventListener('keydown', e=>{
   if(!e.ctrlKey) return;
