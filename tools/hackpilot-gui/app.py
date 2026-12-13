@@ -24,7 +24,7 @@ from pathlib import Path
 
 import webview  # pip install pywebview
 
-__version__ = "0.8.7"
+__version__ = "0.8.8"
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 BASE = Path.home() / "hackpilot"          # proyectos/evidencias del usuario
@@ -53,6 +53,7 @@ class Api:
         self.proc = None
         self.cancelled = False
         self.sudo_ok = False
+        self.sudo_pw = None
         self.record = False
         self.logf = None
         self.ai_cmd = os.environ.get("HACKPILOT_AI", "claude -p")
@@ -556,15 +557,29 @@ class Api:
                 pass
         _emit("line", {"t": "cmd", "s": cmd})
         self._rec(f"$ {cmd}")
+        # si el comando usa sudo y tenemos la contraseña, se la pasamos por stdin (sudo -S).
+        # La contraseña NUNCA aparece en el comando ni se registra.
+        feed_pw = None
+        run_cmd = cmd
+        if self.sudo_pw and re.search(r"(^|\s)sudo\s", cmd):
+            run_cmd = re.sub(r"(^|\s)sudo\s+", r"\1sudo -S -p '' ", cmd)
+            feed_pw = self.sudo_pw + "\n"
         try:
             self.proc = subprocess.Popen(
-                cmd, shell=True, executable="/bin/bash", cwd=cwd,
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                run_cmd, shell=True, executable="/bin/bash", cwd=cwd,
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, bufsize=1, start_new_session=True)
         except Exception as e:
             _emit("line", {"t": "err", "s": f"[error] {e}"})
             _emit("done", {"code": 1})
             return
+        try:
+            if feed_pw:
+                self.proc.stdin.write(feed_pw)
+            self.proc.stdin.flush()
+            self.proc.stdin.close()
+        except Exception:
+            pass
         for line in self.proc.stdout:
             if self.cancelled:
                 break
@@ -608,18 +623,19 @@ class Api:
 
     # ---------- sudo ----------
     def unlock_sudo(self, pw):
-        """Valida la contraseña de sudo y cachea el timestamp (~15 min).
-        La contraseña se pasa por stdin a 'sudo -S -v', no se guarda ni se registra."""
+        """Valida la contraseña de sudo. Si es correcta, la guarda SOLO en memoria para
+        esta sesión y la pasa por stdin (sudo -S) a cada comando que la necesite.
+        No se escribe a disco ni se registra en el log."""
         try:
             r = subprocess.run(["sudo", "-S", "-v"], input=(pw or "") + "\n",
                                capture_output=True, text=True, timeout=10)
             ok = r.returncode == 0
             self.sudo_ok = ok
+            self.sudo_pw = pw if ok else None
             return {"ok": ok}
         except Exception:
+            self.sudo_pw = None
             return {"ok": False}
-        finally:
-            pw = None
 
     def _autodetect(self, line):
         """Detecta puertos abiertos de la salida de nmap y actualiza el estado/UI."""
