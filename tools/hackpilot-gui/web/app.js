@@ -166,6 +166,18 @@ document.querySelectorAll('.termtab').forEach(t=>t.onclick=()=>{document.querySe
 // ---- reloj ----
 let s=0; setInterval(()=>{ s++; const h=String(Math.floor(s/3600)).padStart(2,'0'),m=String(Math.floor(s%3600/60)).padStart(2,'0'),x=String(s%60).padStart(2,'0'); $('#t-clock').textContent=`${h}:${m}:${x}`; },1000);
 
+// ---- zoom (Ctrl + / Ctrl - / Ctrl 0, y Ctrl+rueda) ----
+let _zoom = parseFloat(localStorage.getItem('hp_zoom')) || 1;
+function applyZoom(){ _zoom=Math.min(2,Math.max(0.6,_zoom)); document.body.style.zoom=_zoom; localStorage.setItem('hp_zoom',_zoom); }
+applyZoom();
+document.addEventListener('keydown', e=>{
+  if(!e.ctrlKey) return;
+  if(e.key==='+'||e.key==='='){ _zoom+=0.1; applyZoom(); e.preventDefault(); }
+  else if(e.key==='-'||e.key==='_'){ _zoom-=0.1; applyZoom(); e.preventDefault(); }
+  else if(e.key==='0'){ _zoom=1; applyZoom(); e.preventDefault(); }
+});
+document.addEventListener('wheel', e=>{ if(e.ctrlKey){ _zoom+=(e.deltaY<0?0.1:-0.1); applyZoom(); e.preventDefault(); } }, {passive:false});
+
 // init
 refreshPhases(); refreshProgress();
 window.addEventListener('pywebviewready', ()=>{ api().get_state().then(st=>{ if(st){ if(st.lhost){/* noop */} if(st.cwd){UI.cwd=st.cwd;ps.textContent=promptStr();} } }); });
