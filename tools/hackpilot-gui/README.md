@@ -41,13 +41,18 @@ web/ (UI)  ──►  window.pywebview.api  ──►  app.py (Api)  ──►  
 La UI es solo la cara; toda la ejecución (nmap, gobuster, etc.), el estado y las
 futuras integraciones (Faraday, Sliver, SIEM) viven en el backend de Python.
 
-## Ya incluido (v0.2)
+## Ya incluido (v0.3)
 
+- **Botones que ejecutan de verdad con un clic** (▶) en cada sección; el botón ✎ carga el
+  comando en la terminal para editarlo antes.
+- **Grabación de sesión** (botón ● REC o `Ctrl+G`): guarda todo en `session_*.log` del proyecto.
+- **Notas persistentes**: se guardan en `notas.md` del proyecto (`Ctrl+S` o botón «guardar»).
+- **Copiloto IA**: `ia <pregunta>` en la terminal (usa el CLI `claude`, o define `HACKPILOT_AI`).
+- **Atajos**: `Ctrl+K` enfocar terminal · `Ctrl+L` limpiar · `Ctrl+G` grabar · `Ctrl+S` notas ·
+  `Ctrl+C` cancelar · `Ctrl +/-/0` zoom.
 - **Parseo automático de nmap XML** → al terminar un `nmap ... -oA/-oX`, se extraen
-  servicios y **hallazgos con CVE/CVSS**, que llenan solos el panel *Vulnerabilidades*.
-- **Gestión de evidencias con hash sha256**: la vista *Gestión de evidencias* lista
-  capturas, scans y logs del proyecto con su hash de integridad y hora.
-- Vistas de **Servicios y versiones** y **Vulnerabilidades** con datos reales.
+  servicios y **hallazgos con CVE/CVSS** en el panel *Vulnerabilidades*.
+- **Gestión de evidencias con hash sha256** (capturas, scans y logs del proyecto).
 
 ## Iconos offline (opcional)
 

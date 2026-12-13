@@ -22,6 +22,8 @@
     <button class="btn" id="btn-fijar">FIJAR</button>
     <div class="chip"><i class="ti ti-clock"></i><div><div class="k">Sesión</div><div class="v green" id="t-clock">00:00:00</div></div></div>
     <div class="spacer"></div>
+    <span id="rec-ind" class="hide" style="color:var(--red);font-weight:600;font-size:12px">● REC</span>
+    <div class="ic" id="btn-record" title="Grabar sesión (Ctrl+G)"><i class="ti ti-player-record"></i></div>
     <div class="meter">CPU <b id="m-cpu">—</b></div>
     <div class="meter">RAM <b id="m-ram">—</b></div>
     <div class="ic" id="btn-refresh" title="Actualizar"><i class="ti ti-refresh"></i></div>
@@ -125,8 +127,8 @@
 
     <aside class="right">
       <div class="panel" style="margin-bottom:12px">
-        <h3><i class="ti ti-notes"></i> Notas de la sesión</h3>
-        <div class="notes" id="notes"><span class="muted"># añade notas durante la operación</span></div>
+        <h3><i class="ti ti-notes"></i> Notas de la sesión <span class="ttl-r" id="btn-savenotes">guardar (Ctrl+S)</span></h3>
+        <textarea id="notes-ta" placeholder="# notas de la operación…&#10;se guardan en notas.md del proyecto" style="width:100%;min-height:150px;background:transparent;border:1px solid var(--line);border-radius:8px;color:#aebfd6;font-family:var(--font-mono),monospace;font-size:12px;padding:8px;outline:none;resize:vertical"></textarea>
       </div>
       <div class="panel">
         <h3><i class="ti ti-bolt"></i> Herramientas rápidas</h3>
@@ -165,7 +167,8 @@
     <span id="st-ip">sin objetivo</span>
     <span id="st-mode">Entorno: Pentest</span>
     <span class="spacer"></span>
-    <span>HackPilot GUI v0.1</span>
+    <span>Ctrl+K terminal · Ctrl+L limpiar · Ctrl+G grabar · Ctrl+S notas · Ctrl+C cancela · ia &lt;pregunta&gt;</span>
+    <span>HackPilot GUI v0.3</span>
   </div>
 </div>
 <script src="app.js"></script>

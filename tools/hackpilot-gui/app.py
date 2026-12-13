@@ -24,7 +24,7 @@ from pathlib import Path
 
 import webview  # pip install pywebview
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 BASE = Path.home() / "hackpilot"          # proyectos/evidencias del usuario
@@ -52,6 +52,9 @@ class Api:
     def __init__(self):
         self.proc = None
         self.cancelled = False
+        self.record = False
+        self.logf = None
+        self.ai_cmd = os.environ.get("HACKPILOT_AI", "claude -p")
         self.state = {
             "name": None, "ip": None, "domain": None,
             "lhost": self._detect_lhost(), "lport": "4444",
@@ -123,6 +126,83 @@ class Api:
 
     def get_findings(self):
         return self.state.get("findings", [])
+
+    # ---------- grabación de sesión ----------
+    def _rec(self, text):
+        if self.record and self.logf:
+            try:
+                self.logf.write(text + "\n"); self.logf.flush()
+            except Exception:
+                pass
+
+    def toggle_record(self):
+        if self.record:
+            try:
+                self.logf and self.logf.close()
+            except Exception:
+                pass
+            self.record = False
+            self.logf = None
+            _emit("record", {"on": False})
+            return {"on": False}
+        d = Path(self.state.get("cwd") or Path.home())
+        d.mkdir(parents=True, exist_ok=True)
+        path = d / f"session_{datetime.now():%Y%m%d_%H%M%S}.log"
+        try:
+            self.logf = open(path, "a", encoding="utf-8")
+            self.record = True
+            _emit("record", {"on": True, "path": str(path)})
+            return {"on": True, "path": str(path)}
+        except Exception as e:
+            _emit("line", {"t": "err", "s": f"no se pudo grabar: {e}"})
+            return {"on": False}
+
+    # ---------- notas ----------
+    def save_notes(self, text):
+        d = Path(self.state.get("cwd") or Path.home())
+        d.mkdir(parents=True, exist_ok=True)
+        path = d / "notas.md"
+        try:
+            path.write_text(text or "", encoding="utf-8")
+            return {"ok": True, "path": str(path)}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def load_notes(self):
+        d = Path(self.state.get("cwd") or Path.home())
+        p = d / "notas.md"
+        try:
+            return p.read_text(encoding="utf-8") if p.exists() else ""
+        except Exception:
+            return ""
+
+    # ---------- IA (copiloto) ----------
+    def ask_ai(self, question):
+        q = (question or "").strip()
+        if not q:
+            return {"ok": False}
+        ctx = (f"Eres un copiloto de pentesting en un ejercicio AUTORIZADO de laboratorio/CTF. "
+               f"Objetivo: {self.state.get('ip') or '?'} ({self.state.get('name') or '?'}). "
+               f"Puertos abiertos: {', '.join(self.state.get('open_ports') or []) or 'ninguno aún'}. "
+               f"Responde conciso, con comandos concretos. Pregunta: {q}")
+        def work():
+            _emit("line", {"t": "cmd", "s": f"ia {q}"})
+            try:
+                import shlex as _sx
+                parts = _sx.split(self.ai_cmd) + [ctx]
+                p = subprocess.Popen(parts, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                     text=True, bufsize=1)
+                for line in p.stdout:
+                    _emit("line", {"t": "out", "s": line.rstrip("\n")})
+                    self._rec(line.rstrip("\n"))
+                p.wait()
+            except FileNotFoundError:
+                _emit("line", {"t": "err", "s": "IA no disponible (instala el CLI 'claude' o define HACKPILOT_AI)."})
+            except Exception as e:
+                _emit("line", {"t": "err", "s": f"IA error: {e}"})
+            _emit("done", {"code": 0})
+        threading.Thread(target=work, daemon=True).start()
+        return {"ok": True}
 
     def _add_service(self, port, svc):
         if port not in self.state["open_ports"]:
@@ -222,6 +302,7 @@ class Api:
             except Exception:
                 pass
         _emit("line", {"t": "cmd", "s": cmd})
+        self._rec(f"$ {cmd}")
         try:
             self.proc = subprocess.Popen(
                 cmd, shell=True, executable="/bin/bash", cwd=cwd,
@@ -235,6 +316,7 @@ class Api:
             if self.cancelled:
                 break
             _emit("line", {"t": "out", "s": line.rstrip("\n")})
+            self._rec(line.rstrip("\n"))
             self._autodetect(line)
         code = self.proc.wait()
         self.proc = None

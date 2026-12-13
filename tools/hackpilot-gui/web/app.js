@@ -29,8 +29,12 @@ cmdIn.addEventListener('keydown', e=>{
 });
 function promptStr(){ const base=UI.cwd.split('/').pop()||UI.cwd; return base+' ❯'; }
 
+function launch(c){ history.push(c); hidx=history.length; termLine('p',promptStr()); termLine('cmd','$ '+c); runCmd(c); }
 function runCmd(v){
-  if(hasBackend()){ setRunning(true); api().run_command(v); return; }
+  if(hasBackend()){
+    if(v.split(' ')[0]==='ia'){ api().ask_ai(v.slice(3)); return; }
+    setRunning(true); api().run_command(v); return;
+  }
   // ---- fallback demo (sin backend, p. ej. en navegador) ----
   const k=v.split(' ')[0];
   if(k==='clear'){ body.innerHTML=''; return; }
@@ -47,6 +51,7 @@ window.hpOn = function(event, p){
   else if(event==='service'){ addService(p.port,p.svc); }
   else if(event==='finding'){ const d=(p.svc||'')+(p.cve?(' '+p.cve):'')+(p.cvss?(' · CVSS '+p.cvss):''); addFinding(p.sev,p.where,d); }
   else if(event==='toast'){ termLine('m','• '+p); }
+  else if(event==='record'){ $('#rec-ind').classList.toggle('hide',!p.on); if(p.on&&p.path) termLine('m','● grabando en '+p.path); else if(!p.on) termLine('m','● grabación detenida'); }
   else if(event==='sysinfo'){ if(p.cpu!=null)$('#m-cpu').textContent=p.cpu+'%'; if(p.ram!=null)$('#m-ram').textContent=p.ram+'%'; }
 };
 
@@ -88,14 +93,16 @@ $('#btn-fijar').onclick=()=>{
   UI.ip=ip||null; UI.name=name||null;
   $('#s-ip').textContent=(ip||'—')+(dom?(' · '+dom):''); $('#s-name').textContent=name||'—';
   $('#st-ip').textContent=ip||'sin objetivo';
-  if(hasBackend()) api().set_target(name,ip,dom).then(st=>{ if(st&&st.cwd){UI.cwd=st.cwd;ps.textContent=promptStr();} });
+  if(hasBackend()) api().set_target(name,ip,dom).then(st=>{ if(st&&st.cwd){UI.cwd=st.cwd;ps.textContent=promptStr();} loadNotes(); });
   else { UI.cwd= name? ('~/hackpilot/'+name): '~'; ps.textContent=promptStr(); }
   refreshPhases(); refreshProgress();
 };
 
 // ---- acciones rápidas ----
 document.querySelectorAll('.qtool').forEach(q=>q.onclick=()=>{
-  let c=q.dataset.cmd.replace(/\{IP\}/g, UI.ip||'<IP>'); cmdIn.value=c; cmdIn.focus();
+  let c=q.dataset.cmd.replace(/\{IP\}/g, UI.ip||'<IP>');
+  if(c.includes('<IP>')){ termLine('err','Fija el objetivo (IP) arriba primero.'); return; }
+  launch(c);
 });
 
 // ---- navegación ----
@@ -182,16 +189,12 @@ function renderActions(v){
   const acts=ACTIONS[v]; if(!acts) return;
   const box=$('#gv-desc');
   let h='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px">';
-  acts.forEach((a,i)=>{ h+=`<button class="btn act-btn" data-i="${i}" style="border-color:var(--line);color:var(--cyan)">${esc(a[0])}</button>`; });
-  h+='</div><p class="muted" style="margin-top:10px;font-size:11px">Clic = carga el comando en la terminal con tu IP. Vuelve a dar clic para ejecutarlo, o pulsa Enter en la terminal.</p>';
+  acts.forEach((a,i)=>{ h+=`<button class="btn act-btn" data-i="${i}" style="border-color:var(--line);color:var(--cyan)"><i class="ti ti-player-play" style="font-size:13px;vertical-align:-1px"></i> ${esc(a[0])}</button> <button class="btn act-edit" data-i="${i}" title="editar antes de ejecutar" style="border-color:var(--line);color:var(--muted);padding:6px 8px"><i class="ti ti-pencil"></i></button>`; });
+  h+='</div><p class="muted" style="margin-top:10px;font-size:11px">▶ ejecuta al instante · ✎ lo carga en la terminal para editarlo antes.</p>';
   box.insertAdjacentHTML('beforeend',h);
-  box.querySelectorAll('.act-btn').forEach(b=>b.onclick=()=>{
-    const a=acts[+b.dataset.i];
-    let c=a[1].replace(/\{IP\}/g,UI.ip||'<IP>').replace(/\{DOM\}/g,($('#in-dom').value.trim()||'<DOM>'));
-    if(cmdIn.value===c){ // segundo clic = ejecutar
-      history.push(c); termLine('p',promptStr()); termLine('cmd','$ '+c); cmdIn.value=''; runCmd(c);
-    } else { cmdIn.value=c; cmdIn.focus(); }
-  });
+  const sub=c=>c.replace(/\{IP\}/g,UI.ip||'<IP>').replace(/\{DOM\}/g,($('#in-dom').value.trim()||'<DOM>'));
+  box.querySelectorAll('.act-btn').forEach(b=>b.onclick=()=>{ if(!UI.ip&&acts[+b.dataset.i][1].includes('{IP}')){termLine('err','Fija el objetivo (IP) arriba primero.');return;} launch(sub(acts[+b.dataset.i][1])); });
+  box.querySelectorAll('.act-edit').forEach(b=>b.onclick=()=>{ cmdIn.value=sub(acts[+b.dataset.i][1]); cmdIn.focus(); });
 }
 function renderVulns(){
   const box=$('#gv-desc');
@@ -233,6 +236,23 @@ if(rbtn) rbtn.onclick=()=>{ if(hasBackend()){ api().sysinfo().then(p=>window.hpO
 // ---- reloj ----
 let s=0; setInterval(()=>{ s++; const h=String(Math.floor(s/3600)).padStart(2,'0'),m=String(Math.floor(s%3600/60)).padStart(2,'0'),x=String(s%60).padStart(2,'0'); $('#t-clock').textContent=`${h}:${m}:${x}`; },1000);
 
+// ---- grabar, notas, atajos ----
+function toggleRecord(){ if(hasBackend()) api().toggle_record(); else { const on=!$('#rec-ind').classList.contains('hide')?false:true; $('#rec-ind').classList.toggle('hide',!on); termLine('m', on?'● (demo) grabando':'● grabación detenida'); } }
+const recBtn=document.getElementById('btn-record'); if(recBtn) recBtn.onclick=toggleRecord;
+const notesTA=document.getElementById('notes-ta');
+function saveNotes(){ if(hasBackend()) api().save_notes(notesTA.value).then(r=>{ termLine('m', r&&r.ok?('• notas guardadas en '+r.path):'• no se pudieron guardar las notas'); }); else termLine('m','• (demo) notas guardadas'); }
+const snBtn=document.getElementById('btn-savenotes'); if(snBtn) snBtn.onclick=saveNotes;
+function loadNotes(){ if(hasBackend()) api().load_notes().then(t=>{ if(t) notesTA.value=t; }); }
+
+document.addEventListener('keydown', e=>{
+  if(!e.ctrlKey) return;
+  const k=e.key.toLowerCase();
+  if(k==='k'){ cmdIn.focus(); e.preventDefault(); }
+  else if(k==='l'){ body.innerHTML=''; e.preventDefault(); }
+  else if(k==='g'){ toggleRecord(); e.preventDefault(); }
+  else if(k==='s'){ saveNotes(); e.preventDefault(); }
+});
+
 // ---- zoom (Ctrl + / Ctrl - / Ctrl 0, y Ctrl+rueda) ----
 let _zoom = parseFloat(localStorage.getItem('hp_zoom')) || 1;
 function applyZoom(){ _zoom=Math.min(2,Math.max(0.6,_zoom)); document.body.style.zoom=_zoom; localStorage.setItem('hp_zoom',_zoom); }
@@ -247,4 +267,4 @@ document.addEventListener('wheel', e=>{ if(e.ctrlKey){ _zoom+=(e.deltaY<0?0.1:-0
 
 // init
 refreshPhases(); refreshProgress();
-window.addEventListener('pywebviewready', ()=>{ api().get_state().then(st=>{ if(st){ if(st.lhost){/* noop */} if(st.cwd){UI.cwd=st.cwd;ps.textContent=promptStr();} } }); });
+window.addEventListener('pywebviewready', ()=>{ api().get_state().then(st=>{ if(st){ if(st.cwd){UI.cwd=st.cwd;ps.textContent=promptStr();} } }); loadNotes(); });
