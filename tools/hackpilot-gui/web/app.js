@@ -565,7 +565,7 @@ function applyZoom(){
   if(appEl){ appEl.style.transformOrigin='0 0'; appEl.style.transform=(_zoom===1?'none':'scale('+_zoom+')'); appEl.style.width=(100/_zoom)+'vw'; appEl.style.height=(100/_zoom)+'vh'; }
   localStorage.setItem('hp_zoom',_zoom); zlbl();
 }
-function zoomBy(d){ _zoom+=d; applyZoom(); }
+function zoomBy(d){ _zoom+=d; applyZoom(); termLine('m','zoom → '+Math.round(_zoom*100)+'%'); }
 applyZoom();
 { const zi=$('#z-in'),zo=$('#z-out');
   if(zi) zi.addEventListener('click',()=>zoomBy(0.1));
@@ -632,4 +632,5 @@ function copyText(t){ try{ if(navigator.clipboard&&navigator.clipboard.writeText
 
 // init
 refreshPhases(); refreshProgress(); setLevel(UI.level);
+termLine('m','✓ HackPilot v0.8.1 cargado — zoom A-/A+ (el % cambia arriba), arrastra los bordes cian para redimensionar, nivel: '+UI.level);
 window.addEventListener('pywebviewready', ()=>{ api().get_state().then(st=>{ if(st){ if(st.cwd){UI.cwd=st.cwd;ps.textContent=promptStr();} if(st.lhost){UI.lhost=st.lhost;} } }); loadNotes(); });
