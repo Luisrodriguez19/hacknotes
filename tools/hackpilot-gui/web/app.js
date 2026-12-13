@@ -226,7 +226,17 @@ function renderIntel(){
   box.appendChild(s3);
   // mounts NFS -> cómo atacarlos
   const s4=sect('<i class="ti ti-database-share"></i> Mounts NFS — cómo atacarlos');
-  if(p.mounts.length){ s4.insertAdjacentHTML('beforeend','<p class="why"><b>¿Por qué es aprovechable?</b> Un export NFS accesible deja <b>montar y leer (a veces escribir)</b> archivos del servidor sin autenticación: busca claves SSH privadas, backups o credenciales. Si está configurado con <b>no_root_squash</b>, escribes como root (p. ej. un binario SUID) y escalas. <b>Montar</b> accede a los archivos; <b>Ver exports</b> lista qué rutas comparte y con qué permisos.</p>'); p.mounts.forEach(m=>{ const path=(String(m).match(/\/[^\s*]+/)||['/'])[0]; const mp='/mnt/'+(path.split('/').filter(Boolean).pop()||'nfs'); const r=el('<div class="intel-row"></div>'); r.appendChild(el('<code style="min-width:120px">'+esc(m)+'</code>')); const b1=mkBtn('Montar','var(--green)','#1c5a3e'); b1.onclick=()=>{ runAction('sudo mkdir -p '+mp+' && sudo mount -t nfs {IP}:'+path+' '+mp); goTerm(); }; const b2=mkBtn('Ver exports','var(--cyan)','var(--line)'); b2.onclick=()=>{ runAction('showmount -e {IP}'); goTerm(); }; r.appendChild(b1); r.appendChild(b2); s4.appendChild(r); }); } else s4.insertAdjacentHTML('beforeend','<span class="muted">—</span>');
+  if(p.mounts.length){ s4.insertAdjacentHTML('beforeend','<p class="why"><b>¿Por qué es aprovechable?</b> Un export NFS accesible deja <b>montar y leer (a veces escribir)</b> archivos del servidor sin autenticación: busca claves SSH privadas, backups o credenciales. Si está configurado con <b>no_root_squash</b>, escribes como root (p. ej. un binario SUID) y escalas. <b>Montar</b> accede a los archivos; <b>Ver exports</b> lista qué rutas comparte y con qué permisos.</p>'); p.mounts.forEach(m=>{ const path=(String(m).match(/\/[^\s*]+/)||['/'])[0]; const mp='/mnt/'+(path.split('/').filter(Boolean).pop()||'nfs');
+    const item=el('<div class="share-item"></div>');
+    const r=el('<div class="intel-row"></div>'); r.appendChild(el('<code style="min-width:120px">'+esc(m)+'</code>'));
+    const b1=mkBtn('Montar','var(--green)','#1c5a3e'); b1.onclick=()=>{ runAction('sudo mkdir -p '+mp+' && sudo mount -t nfs {IP}:'+path+' '+mp+' && echo "[+] montado en '+mp+':" && ls -la '+mp); goTerm(); };
+    const b2=mkBtn('Ver exports','var(--cyan)','var(--line)'); b2.onclick=()=>{ runAction('showmount -e {IP}'); goTerm(); };
+    const b3=mkBtn('Ver montados','var(--cyan)','var(--line)'); b3.onclick=()=>{ runAction('findmnt -t nfs,nfs4 2>/dev/null || mount | grep -i nfs'); goTerm(); };
+    const b4=mkBtn('Ver contenido','var(--cyan)','var(--line)'); b4.onclick=()=>{ runAction('ls -la '+mp); goTerm(); };
+    r.appendChild(b1); r.appendChild(b2); r.appendChild(b3); r.appendChild(b4); item.appendChild(r);
+    item.appendChild(el('<div class="sharenote">Montar deja el export en <code>'+esc(mp)+'</code> y lista su contenido. «Ver montados» muestra lo que ya tienes montado; «Ver contenido» vuelve a listar '+esc(mp)+'.</div>'));
+    s4.appendChild(item);
+  }); } else s4.insertAdjacentHTML('beforeend','<span class="muted">—</span>');
   box.appendChild(s4);
   // siguiente paso
   const s5=sect('<i class="ti ti-arrow-guide" style="color:var(--green)"></i> Siguiente paso'); s5.insertAdjacentHTML('beforeend', (p.next||[]).map(n=>'<div style="padding:3px 0">→ '+esc(n)+'</div>').join('')||'<span class="muted">—</span>'); box.appendChild(s5);
