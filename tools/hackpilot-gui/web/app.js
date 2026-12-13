@@ -129,7 +129,70 @@ document.querySelectorAll('#nav a').forEach(a=>a.onclick=()=>{
   else if(v==='evidencias'){ renderEvidence(); }
   else if(v==='servicios'){ renderServices(); }
   else { $('#gv-desc').innerHTML=esc(d[2]); }
+  renderActions(v);
 });
+
+// acciones reales por sección (lanzan el comando en la terminal)
+const ACTIONS={
+  scanner:[
+    ['Ping (vivo?)','ping -c1 -W2 {IP}'],
+    ['Nmap · todos los puertos TCP','nmap -sS -p- -T4 --min-rate 2000 -oA nmap/allports {IP}'],
+    ['Nmap · versiones + scripts','nmap -sVC -oA nmap/serv {IP}'],
+    ['Nmap · UDP top 100','sudo nmap -sU --top-ports 100 --open -oN nmap/udp.nmap {IP}'],
+  ],
+  osint:[
+    ['whois','whois {IP}'],
+    ['Subdominios (subfinder)','subfinder -d {DOM}'],
+    ['DNS (dig ANY)','dig any {DOM}'],
+  ],
+  mapa:[
+    ['Descubrir hosts (ping sweep)','nmap -sn {IP}/24 -oN nmap/hosts.nmap'],
+    ['Traceroute','traceroute {IP}'],
+  ],
+  servicios:[
+    ['Nmap versiones + scripts','nmap -sVC -oA nmap/serv {IP}'],
+    ['Banners (whatweb)','whatweb http://{IP}'],
+  ],
+  vulns:[
+    ['Nmap vuln scan (CVE/CVSS)','nmap -sV --script vuln -oA nmap/vuln {IP}'],
+    ['Searchsploit (desde serv.nmap)','searchsploit --nmap nmap/serv.nmap'],
+  ],
+  exploit:[
+    ['Metasploit','msfconsole'],
+    ['SQLMap','sqlmap -u http://{IP}'],
+  ],
+  shells:[
+    ['Listener (nc)','nc -lvnp 4444'],
+    ['Servir archivos (http.server)','python3 -m http.server 8000'],
+  ],
+  privesc:[
+    ['Descargar linpeas','wget https://github.com/peass-ng/PEASS-ng/releases/latest/download/linpeas.sh -O loot/linpeas.sh'],
+    ['Buscar SUID','find / -perm -4000 -type f 2>/dev/null'],
+  ],
+  tools:[
+    ['Nmap','nmap -sCV {IP}'],['Gobuster','gobuster dir -u http://{IP} -w /usr/share/wordlists/dirb/common.txt -t 40'],
+    ['Nikto','nikto -h http://{IP}'],['enum4linux','enum4linux-ng -A {IP}'],
+    ['smbclient','smbclient -L //{IP}/ -N'],['ffuf','ffuf -u http://{IP}/FUZZ -w /usr/share/wordlists/dirb/common.txt'],
+  ],
+  doctor:[
+    ['Ver herramientas instaladas','for t in nmap gobuster ffuf nikto hydra enum4linux-ng smbclient searchsploit; do command -v $t >/dev/null && echo "[ok] $t" || echo "[falta] $t"; done'],
+  ],
+};
+function renderActions(v){
+  const acts=ACTIONS[v]; if(!acts) return;
+  const box=$('#gv-desc');
+  let h='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px">';
+  acts.forEach((a,i)=>{ h+=`<button class="btn act-btn" data-i="${i}" style="border-color:var(--line);color:var(--cyan)">${esc(a[0])}</button>`; });
+  h+='</div><p class="muted" style="margin-top:10px;font-size:11px">Clic = carga el comando en la terminal con tu IP. Vuelve a dar clic para ejecutarlo, o pulsa Enter en la terminal.</p>';
+  box.insertAdjacentHTML('beforeend',h);
+  box.querySelectorAll('.act-btn').forEach(b=>b.onclick=()=>{
+    const a=acts[+b.dataset.i];
+    let c=a[1].replace(/\{IP\}/g,UI.ip||'<IP>').replace(/\{DOM\}/g,($('#in-dom').value.trim()||'<DOM>'));
+    if(cmdIn.value===c){ // segundo clic = ejecutar
+      history.push(c); termLine('p',promptStr()); termLine('cmd','$ '+c); cmdIn.value=''; runCmd(c);
+    } else { cmdIn.value=c; cmdIn.focus(); }
+  });
+}
 function renderVulns(){
   const box=$('#gv-desc');
   if(!UI.findings.length){ box.innerHTML='<span class="muted">Sin vulnerabilidades aún. Corre <b>nmap -sV --script vuln -oA nmap/vuln {IP}</b> y se llenan solas.</span>'; return; }
@@ -159,9 +222,13 @@ function renderEvidence(){
   if(hasBackend()) api().list_evidence().then(show); else show([]);
 }
 function sevRank(s){ return s==='CRIT'?0:s==='ALTO'?1:s==='MEDIO'?2:3; }
-document.querySelectorAll('.ttl-r[data-go]').forEach(t=>t.onclick=()=>{ const a=document.querySelector(`#nav a[data-v="${t.dataset.go}"]`); if(a)a.click(); });
-document.querySelectorAll('#tabs .tab').forEach(t=>t.onclick=()=>{document.querySelectorAll('#tabs .tab').forEach(x=>x.classList.remove('active'));t.classList.add('active');});
-document.querySelectorAll('.termtab').forEach(t=>t.onclick=()=>{document.querySelectorAll('.termtab').forEach(x=>x.classList.remove('active'));t.classList.add('active');});
+function goSection(v){ const a=document.querySelector(`#nav a[data-v="${v}"]`); if(a)a.click(); }
+document.querySelectorAll('[data-go]').forEach(t=>t.onclick=()=>goSection(t.dataset.go));
+document.querySelectorAll('#tabs .tab').forEach(t=>t.onclick=()=>{ document.querySelectorAll('#tabs .tab').forEach(x=>x.classList.remove('active')); t.classList.add('active'); if(t.dataset.go) goSection(t.dataset.go); });
+document.querySelectorAll('.termtab').forEach(t=>t.onclick=()=>{ if(t.id==='tt-clear'){ body.innerHTML=''; return; } if(t.dataset.go){ goSection(t.dataset.go); return; } document.querySelectorAll('.termtab').forEach(x=>x.classList.remove('active')); t.classList.add('active'); });
+// refrescar: sysinfo + re-parsear nmap
+const rbtn=document.getElementById('btn-refresh');
+if(rbtn) rbtn.onclick=()=>{ if(hasBackend()){ api().sysinfo().then(p=>window.hpOn('sysinfo',p)); api().parse_nmap(false); api().get_findings().then(fs=>{(fs||[]).forEach(f=>window.hpOn('finding',f));}); } termLine('m','• actualizado'); };
 
 // ---- reloj ----
 let s=0; setInterval(()=>{ s++; const h=String(Math.floor(s/3600)).padStart(2,'0'),m=String(Math.floor(s%3600/60)).padStart(2,'0'),x=String(s%60).padStart(2,'0'); $('#t-clock').textContent=`${h}:${m}:${x}`; },1000);

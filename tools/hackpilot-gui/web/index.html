@@ -24,7 +24,7 @@
     <div class="spacer"></div>
     <div class="meter">CPU <b id="m-cpu">—</b></div>
     <div class="meter">RAM <b id="m-ram">—</b></div>
-    <div class="ic"><i class="ti ti-refresh"></i></div>
+    <div class="ic" id="btn-refresh" title="Actualizar"><i class="ti ti-refresh"></i></div>
   </div>
 
   <!-- MIDDLE -->
@@ -75,9 +75,9 @@
 
         <div class="tabs" id="tabs">
           <div class="tab active"><i class="ti ti-activity"></i> Flujo de trabajo</div>
-          <div class="tab"><i class="ti ti-list-check"></i> Resultados</div>
-          <div class="tab"><i class="ti ti-affiliate"></i> Mapa de red</div>
-          <div class="tab"><i class="ti ti-bug"></i> Vulnerabilidades</div>
+          <div class="tab" data-go="servicios"><i class="ti ti-list-check"></i> Resultados</div>
+          <div class="tab" data-go="mapa"><i class="ti ti-affiliate"></i> Mapa de red</div>
+          <div class="tab" data-go="vulns"><i class="ti ti-bug"></i> Vulnerabilidades</div>
         </div>
 
         <div class="flow" id="flow">
@@ -146,9 +146,8 @@
   <div class="termwrap">
     <div class="termtabs">
       <div class="termtab active"><i class="ti ti-terminal-2"></i> Terminal</div>
-      <div class="termtab"><i class="ti ti-ear"></i> Listeners</div>
-      <div class="termtab"><i class="ti ti-file-text"></i> Logs</div>
-      <div class="termtab"><i class="ti ti-folder"></i> Evidencias</div>
+      <div class="termtab" data-go="evidencias"><i class="ti ti-folder"></i> Evidencias</div>
+      <div class="termtab" id="tt-clear"><i class="ti ti-eraser"></i> Limpiar</div>
     </div>
     <div class="termbody" id="termbody">
 <div class="m">HackPilot — terminal real. Escribe un comando y Enter. (uso autorizado únicamente)</div>
