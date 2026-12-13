@@ -188,9 +188,20 @@
     <span id="st-mode">Entorno: Pentest</span>
     <span class="spacer"></span>
     <span>Ctrl+K terminal · Ctrl+L limpiar · Ctrl+G grabar · Ctrl+S notas · Ctrl+C cancela · Ctrl +/- zoom · ia &lt;pregunta&gt;</span>
-    <span>HackPilot GUI v0.8.1</span>
+    <span>HackPilot GUI v0.8.2</span>
   </div>
 </div>
+<script>
+// Capturador de errores: si app.js falla al cargar en este motor, lo mostramos en rojo.
+window.addEventListener('error',function(e){
+  try{
+    var t=document.getElementById('termbody');
+    var m='JS ERROR: '+(e.message||e)+'  @'+String(e.filename||'').split('/').pop()+':'+e.lineno+':'+e.colno;
+    if(t){var d=document.createElement('div');d.style.color='#ff4d6d';d.style.fontWeight='700';d.textContent=m;t.appendChild(d);}
+    else{ alert(m); }
+  }catch(_){}
+});
+</script>
 <script src="app.js"></script>
 </body>
 </html>

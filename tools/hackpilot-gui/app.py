@@ -24,7 +24,7 @@ from pathlib import Path
 
 import webview  # pip install pywebview
 
-__version__ = "0.8.1"
+__version__ = "0.8.2"
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 BASE = Path.home() / "hackpilot"          # proyectos/evidencias del usuario
@@ -564,7 +564,7 @@ def main():
             time.sleep(2)
             _emit("sysinfo", api.sysinfo())
     threading.Thread(target=pump, daemon=True).start()
-    webview.start(debug=False)
+    webview.start(debug=True)
 
 
 if __name__ == "__main__":
