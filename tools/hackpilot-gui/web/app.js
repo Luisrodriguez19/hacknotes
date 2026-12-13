@@ -1,6 +1,6 @@
 'use strict';
 // ---- estado local de la UI ----
-const UI = { cwd: '~', ports: [], findings: [], ip: null, name: null, running: false, liveSugg: [], vulns: [] };
+const UI = { cwd: '~', ports: [], findings: [], ip: null, name: null, running: false, liveSugg: [], vulns: [], sudoReady: false, pendingSudoCmd: null };
 const svcName = {};
 const hasBackend = () => !!(window.pywebview && window.pywebview.api);
 const api = () => window.pywebview.api;
@@ -39,9 +39,17 @@ cmdIn.addEventListener('keydown', e=>{
 function promptStr(){ const base=UI.cwd.split('/').pop()||UI.cwd; return base+' ❯'; }
 
 function launch(c){ history.push(c); hidx=history.length; termLine('p',promptStr()); termLine('cmd','$ '+c); runCmd(c); }
+function requestSudo(cmd){
+  const row=$('#sudo-row'), inp=$('#sudo-pw');
+  UI.pendingSudoCmd=cmd||null;
+  if(row){ row.classList.remove('hide'); }
+  termLine('m','🔒 Este comando necesita sudo. Escribe tu contraseña arriba (recuadro naranja) y Enter; luego lo ejecuto.');
+  if(inp) inp.focus();
+}
 function runCmd(v){
   if(hasBackend()){
     if(v.split(' ')[0]==='ia'){ api().ask_ai(v.slice(3)); return; }
+    if(/(^|\s)sudo\s/.test(v) && !UI.sudoReady){ requestSudo(v); return; }
     setRunning(true); api().run_command(v); return;
   }
   // ---- fallback demo (sin backend, p. ej. en navegador) ----
@@ -196,11 +204,11 @@ function renderIntel(){
   box.appendChild(s2);
   // shares SMB -> cómo atacarlos
   const s3=sect('<i class="ti ti-folder-share"></i> Shares SMB — cómo atacarlos');
-  if(p.shares.length){ p.shares.forEach(sh=>{ const name=(String(sh).match(/[\w$.\-]+/)||[sh])[0]; const r=el('<div class="intel-row"></div>'); r.appendChild(el('<code style="min-width:120px">'+esc(sh)+'</code>')); const b1=mkBtn('Conectar','var(--green)','#1c5a3e'); b1.onclick=()=>{ runAction('smbclient //{IP}/'+name+' -N'); goTerm(); }; const b2=mkBtn('Ver permisos','var(--cyan)','var(--line)'); b2.onclick=()=>{ runAction('smbmap -H {IP}'); goTerm(); }; r.appendChild(b1); r.appendChild(b2); s3.appendChild(r); }); } else s3.insertAdjacentHTML('beforeend','<span class="muted">—</span>');
+  if(p.shares.length){ s3.insertAdjacentHTML('beforeend','<p class="why"><b>¿Por qué es aprovechable?</b> Un recurso compartido accesible sin credenciales (anonymous/guest) es una mala configuración: te deja <b>leer archivos internos</b> y buscar credenciales, claves SSH o backups; si además tiene <b>escritura</b>, puedes subir un payload. <b>Conectar</b> entra al share para navegarlo; <b>Ver permisos</b> (smbmap) te dice en cuáles tienes lectura/escritura — ahí está lo aprovechable.</p>'); p.shares.forEach(sh=>{ const name=(String(sh).match(/[\w$.\-]+/)||[sh])[0]; const r=el('<div class="intel-row"></div>'); r.appendChild(el('<code style="min-width:120px">'+esc(sh)+'</code>')); const b1=mkBtn('Conectar','var(--green)','#1c5a3e'); b1.onclick=()=>{ runAction('smbclient //{IP}/'+name+' -N'); goTerm(); }; const b2=mkBtn('Ver permisos','var(--cyan)','var(--line)'); b2.onclick=()=>{ runAction('smbmap -H {IP}'); goTerm(); }; r.appendChild(b1); r.appendChild(b2); s3.appendChild(r); }); } else s3.insertAdjacentHTML('beforeend','<span class="muted">—</span>');
   box.appendChild(s3);
   // mounts NFS -> cómo atacarlos
   const s4=sect('<i class="ti ti-database-share"></i> Mounts NFS — cómo atacarlos');
-  if(p.mounts.length){ p.mounts.forEach(m=>{ const path=(String(m).match(/\/[^\s*]+/)||['/'])[0]; const mp='/mnt/'+(path.split('/').filter(Boolean).pop()||'nfs'); const r=el('<div class="intel-row"></div>'); r.appendChild(el('<code style="min-width:120px">'+esc(m)+'</code>')); const b1=mkBtn('Montar','var(--green)','#1c5a3e'); b1.onclick=()=>{ runAction('sudo mkdir -p '+mp+' && sudo mount -t nfs {IP}:'+path+' '+mp); goTerm(); }; const b2=mkBtn('Ver exports','var(--cyan)','var(--line)'); b2.onclick=()=>{ runAction('showmount -e {IP}'); goTerm(); }; r.appendChild(b1); r.appendChild(b2); s4.appendChild(r); }); } else s4.insertAdjacentHTML('beforeend','<span class="muted">—</span>');
+  if(p.mounts.length){ s4.insertAdjacentHTML('beforeend','<p class="why"><b>¿Por qué es aprovechable?</b> Un export NFS accesible deja <b>montar y leer (a veces escribir)</b> archivos del servidor sin autenticación: busca claves SSH privadas, backups o credenciales. Si está configurado con <b>no_root_squash</b>, escribes como root (p. ej. un binario SUID) y escalas. <b>Montar</b> accede a los archivos; <b>Ver exports</b> lista qué rutas comparte y con qué permisos.</p>'); p.mounts.forEach(m=>{ const path=(String(m).match(/\/[^\s*]+/)||['/'])[0]; const mp='/mnt/'+(path.split('/').filter(Boolean).pop()||'nfs'); const r=el('<div class="intel-row"></div>'); r.appendChild(el('<code style="min-width:120px">'+esc(m)+'</code>')); const b1=mkBtn('Montar','var(--green)','#1c5a3e'); b1.onclick=()=>{ runAction('sudo mkdir -p '+mp+' && sudo mount -t nfs {IP}:'+path+' '+mp); goTerm(); }; const b2=mkBtn('Ver exports','var(--cyan)','var(--line)'); b2.onclick=()=>{ runAction('showmount -e {IP}'); goTerm(); }; r.appendChild(b1); r.appendChild(b2); s4.appendChild(r); }); } else s4.insertAdjacentHTML('beforeend','<span class="muted">—</span>');
   box.appendChild(s4);
   // siguiente paso
   const s5=sect('<i class="ti ti-arrow-guide" style="color:var(--green)"></i> Siguiente paso'); s5.insertAdjacentHTML('beforeend', (p.next||[]).map(n=>'<div style="padding:3px 0">→ '+esc(n)+'</div>').join('')||'<span class="muted">—</span>'); box.appendChild(s5);
@@ -633,9 +641,13 @@ function copyText(t){ try{ if(navigator.clipboard&&navigator.clipboard.writeText
   if(sb&&row&&inp){
     sb.onclick=()=>{ row.classList.toggle('hide'); if(!row.classList.contains('hide')) inp.focus(); };
     inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ const pw=inp.value; inp.value=''; row.classList.add('hide');
-      if(hasBackend()&&api().unlock_sudo){ api().unlock_sudo(pw).then(r=>{ termLine('m', r&&r.ok?'• sudo desbloqueado (válido ~15 min)':'• no se pudo desbloquear sudo (¿contraseña incorrecta?)'); }); }
+      if(hasBackend()&&api().unlock_sudo){ api().unlock_sudo(pw).then(r=>{
+        if(r&&r.ok){ UI.sudoReady=true; termLine('m','• sudo desbloqueado (válido ~15 min)');
+          if(UI.pendingSudoCmd){ const c=UI.pendingSudoCmd; UI.pendingSudoCmd=null; termLine('m','• ejecutando: '+c); runCmd(c); } }
+        else { termLine('err','• no se pudo desbloquear sudo (¿contraseña incorrecta?)'); UI.pendingSudoCmd=null; }
+      }); }
       else termLine('m','• (demo) sudo solo con backend'); }
-      else if(e.key==='Escape'){ inp.value=''; row.classList.add('hide'); } });
+      else if(e.key==='Escape'){ inp.value=''; row.classList.add('hide'); UI.pendingSudoCmd=null; } });
   }
 }
 

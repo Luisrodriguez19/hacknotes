@@ -24,7 +24,7 @@ from pathlib import Path
 
 import webview  # pip install pywebview
 
-__version__ = "0.8.3"
+__version__ = "0.8.4"
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 BASE = Path.home() / "hackpilot"          # proyectos/evidencias del usuario
