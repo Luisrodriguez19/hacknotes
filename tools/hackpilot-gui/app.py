@@ -24,7 +24,7 @@ from pathlib import Path
 
 import webview  # pip install pywebview
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 BASE = Path.home() / "hackpilot"          # proyectos/evidencias del usuario
@@ -360,6 +360,71 @@ class Api:
             _emit("toast", f"nmap: {found} hallazgo(s) con CVE detectado(s)")
         return {"found": found, "ports": len(self.state["open_ports"])}
 
+    def parse_vulns(self, emit=True):
+        """Parsea la salida de 'nmap --script vuln' (vulners) de los XML del proyecto.
+        Devuelve vulnerabilidades por servicio, ordenadas: primero con *EXPLOIT*, luego por CVSS."""
+        import xml.etree.ElementTree as ET
+        d = Path(self.state.get("cwd") or Path.home())
+        by_port = {}
+        ndir = d / "nmap"
+        for xf in (sorted(ndir.glob("*.xml")) if ndir.exists() else []):
+            try:
+                root = ET.parse(xf).getroot()
+            except Exception:
+                continue
+            for host in root.findall("host"):
+                for port in host.findall(".//port"):
+                    stt = port.find("state")
+                    if stt is None or stt.get("state") != "open":
+                        continue
+                    pid = port.get("portid")
+                    svc = port.find("service")
+                    name = svc.get("name", "") if svc is not None else ""
+                    product = svc.get("product", "") if svc is not None else ""
+                    ver = svc.get("version", "") if svc is not None else ""
+                    label = " ".join(x for x in (name, product, ver) if x) or name
+                    for scr in port.findall("script"):
+                        if scr.get("id") != "vulners":
+                            continue
+                        out = scr.get("output", "") or ""
+                        # buscar en todo el bloque (los saltos de línea del XML pueden venir normalizados)
+                        for m in re.finditer(r"([A-Za-z0-9:_.\-]+)\s+(\d+\.\d+)\s+(https?://\S+)(\s+\*EXPLOIT\*)?", out):
+                            rawid, cvss, url = m.group(1), float(m.group(2)), m.group(3)
+                            exp = bool(m.group(4))
+                            # sanitizar ruido: colapsar MEND:/KS:/… al CVE real y descartar informativos sin exploit
+                            cm = re.search(r"CVE-\d{4}-\d+", rawid)
+                            vid = cm.group(0) if cm else rawid
+                            if cvss < 4.0 and not exp:
+                                continue
+                            key = (pid, vid)
+                            prev = by_port.get(key)
+                            if prev is None:
+                                by_port[key] = {"port": pid, "service": label,
+                                                 "id": vid, "cvss": cvss, "url": url, "exploit": exp}
+                            else:
+                                prev["exploit"] = prev["exploit"] or exp
+                                if cvss > prev["cvss"]:
+                                    prev["cvss"] = cvss
+        # agrupar por puerto
+        groups = {}
+        for v in by_port.values():
+            groups.setdefault((v["port"], v["service"]), []).append(v)
+        result = []
+        for (pid, label), items in groups.items():
+            # ordenar: con exploit primero, luego CVSS desc; recortar ruido
+            items.sort(key=lambda x: (not x["exploit"], -x["cvss"]))
+            top = [i for i in items if i["exploit"] or i["cvss"] >= 9.0][:12]
+            if not top:
+                top = items[:6]
+            result.append({"port": pid, "service": label,
+                           "count": len(items), "items": top})
+        result.sort(key=lambda g: int(g["port"]))
+        if emit:
+            _emit("vulns", result)
+            n = sum(len(g["items"]) for g in result)
+            _emit("toast", f"vulnerabilidades: {n} priorizadas en {len(result)} servicio(s)")
+        return result
+
     # ---------- ejecución de comandos (streaming) ----------
     def run_command(self, cmd):
         cmd = (cmd or "").strip()
@@ -428,6 +493,12 @@ class Api:
                 self.parse_nmap(emit_done=False)
             except Exception:
                 pass
+            # si fue un escaneo de vulnerabilidades, parsea vulners y ordena
+            if "--script" in cmd and "vuln" in cmd:
+                try:
+                    self.parse_vulns()
+                except Exception:
+                    pass
 
     def cancel(self):
         self.cancelled = True

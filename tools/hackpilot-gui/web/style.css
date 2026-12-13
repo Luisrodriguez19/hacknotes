@@ -120,6 +120,8 @@ body{background:var(--bg);color:var(--txt);font-family:"Segoe UI",system-ui,sans
 .act-desc{font-size:11px;color:var(--muted);max-width:230px;line-height:1.35}
 #nextstep .act-row{margin-top:2px}
 .intel-row{display:flex;gap:6px;align-items:center;margin:5px 0;flex-wrap:wrap}
+.vuln-row{display:flex;gap:8px;align-items:center;padding:5px 0;border-top:1px solid #15202f;flex-wrap:wrap}
+.vuln-id{flex:1;min-width:180px;font-family:"JetBrains Mono",Consolas,monospace;font-size:12px}
 
 /* selección / copiar-pegar */
 .termbody,#notes-ta,textarea,input,code,.panel,.viewtitle,.act-desc{user-select:text;-webkit-user-select:text}
