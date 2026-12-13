@@ -41,7 +41,13 @@ web/ (UI)  ──►  window.pywebview.api  ──►  app.py (Api)  ──►  
 La UI es solo la cara; toda la ejecución (nmap, gobuster, etc.), el estado y las
 futuras integraciones (Faraday, Sliver, SIEM) viven en el backend de Python.
 
-## Ya incluido (v0.3)
+## Ya incluido (v0.4)
+
+- **Análisis inteligente (botón ⚡ Analizar)**: HackPilot corre el recon y lo **interpreta por ti**
+  — identifica puertos y versiones (nmap), **busca exploits con searchsploit**, lista **shares SMB**
+  y **mounts NFS**, y te sugiere el **siguiente paso**. Resultados en el panel «Análisis inteligente».
+
+### v0.3
 
 - **Botones que ejecutan de verdad con un clic** (▶) en cada sección; el botón ✎ carga el
   comando en la terminal para editarlo antes.

@@ -51,6 +51,7 @@ window.hpOn = function(event, p){
   else if(event==='service'){ addService(p.port,p.svc); }
   else if(event==='finding'){ const d=(p.svc||'')+(p.cve?(' '+p.cve):'')+(p.cvss?(' · CVSS '+p.cvss):''); addFinding(p.sev,p.where,d); }
   else if(event==='toast'){ termLine('m','• '+p); }
+  else if(event==='intel'){ UI.intel=p; termLine('m','• análisis listo — abre «Análisis inteligente»'); goSection('analisis'); }
   else if(event==='record'){ $('#rec-ind').classList.toggle('hide',!p.on); if(p.on&&p.path) termLine('m','● grabando en '+p.path); else if(!p.on) termLine('m','● grabación detenida'); }
   else if(event==='sysinfo'){ if(p.cpu!=null)$('#m-cpu').textContent=p.cpu+'%'; if(p.ram!=null)$('#m-ram').textContent=p.ram+'%'; }
 };
@@ -109,6 +110,7 @@ document.querySelectorAll('.qtool').forEach(q=>q.onclick=()=>{
 const VIEWS={
   proyectos:['ti-folders','Proyectos / Sesiones','Gestiona varios objetivos/campañas sin mezclar información.'],
   scanner:['ti-radar','Scanner inteligente','Descubrimiento de puertos y servicios con Nmap en segundo plano.'],
+  analisis:['ti-brain','Análisis inteligente','HackPilot corre el recon e identifica por ti: puertos, versiones, exploits, shares, mounts y el siguiente paso.'],
   osint:['ti-world-search','OSINT','Subdominios, correos, metadatos y huella pública del objetivo.'],
   mapa:['ti-affiliate','Cartografía de red','Mapa de activos, IPs, puertos y relaciones.'],
   servicios:['ti-server-2','Servicios y versiones','Detalle por puerto: servicio, versión, banner y CVEs.'],
@@ -135,9 +137,33 @@ document.querySelectorAll('#nav a').forEach(a=>a.onclick=()=>{
   if(v==='vulns'){ renderVulns(); }
   else if(v==='evidencias'){ renderEvidence(); }
   else if(v==='servicios'){ renderServices(); }
+  else if(v==='analisis'){ renderIntel(); }
   else { $('#gv-desc').innerHTML=esc(d[2]); }
-  renderActions(v);
+  if(v!=='analisis') renderActions(v);
 });
+function renderIntel(){
+  const box=$('#gv-desc'); const p=UI.intel;
+  if(!p){ box.innerHTML='<span class="muted">Aún no hay análisis. Fija el objetivo y pulsa <b style="color:var(--green)">⚡ Analizar</b> (arriba). HackPilot corre el recon y te identifica puertos, versiones, exploits, shares, mounts y el siguiente paso.</span>'; return; }
+  const sect=(t,inner)=>`<div class="panel" style="margin-bottom:10px"><h3>${t}</h3>${inner}</div>`;
+  let svc=p.services.length? '<table style="width:100%;font-size:12px;border-collapse:collapse"><tr style="color:var(--muted);text-align:left"><th style="padding:4px">Puerto</th><th>Servicio</th><th>Versión</th></tr>'+p.services.map(s=>`<tr style="border-top:1px solid #15202f"><td style="padding:4px"><b>${esc(s.port)}</b>/tcp</td><td>${esc(s.name)}</td><td>${esc((s.product+' '+s.version).trim())||'—'}</td></tr>`).join('')+'</table>' : '<span class="muted">sin servicios</span>';
+  let exp=p.exploits.length? p.exploits.map(e=>`<div style="padding:5px 0;border-bottom:1px solid #15202f"><b style="color:var(--amber)">${esc(e.service)}</b> — ${e.count} exploit(s)<br><span class="muted" style="font-size:11px">${e.top.map(esc).join('<br>')}</span></div>`).join('') : '<span class="muted">sin exploits conocidos para las versiones detectadas</span>';
+  let sh=p.shares.length? p.shares.map(s=>`<code>${esc(s)}</code>`).join(' · ') : '<span class="muted">—</span>';
+  let mo=p.mounts.length? p.mounts.map(s=>`<code>${esc(s)}</code>`).join(' · ') : '<span class="muted">—</span>';
+  let nx=p.next.map(n=>`<div style="padding:3px 0">→ ${esc(n)}</div>`).join('');
+  box.innerHTML =
+    sect(`<i class="ti ti-server-2"></i> Servicios y versiones · ${p.ports.length} puertos`, svc)+
+    sect(`<i class="ti ti-bug" style="color:var(--amber)"></i> Exploits sugeridos (searchsploit)`, exp)+
+    sect(`<i class="ti ti-folder-share"></i> Shares SMB`, sh)+
+    sect(`<i class="ti ti-database-share"></i> Mounts NFS`, mo)+
+    sect(`<i class="ti ti-arrow-guide" style="color:var(--green)"></i> Siguiente paso`, nx);
+}
+const anBtn=document.getElementById('btn-analyze');
+if(anBtn) anBtn.onclick=()=>{
+  if(!UI.ip){ termLine('err','Fija el objetivo (IP) arriba primero.'); return; }
+  termLine('m','• analizando… (nmap + searchsploit + SMB/NFS), puede tardar un poco');
+  setRunning(true);
+  if(hasBackend()) api().analyze(); else { termLine('m','(demo) análisis solo con backend'); setRunning(false); }
+};
 
 // acciones reales por sección (lanzan el comando en la terminal)
 const ACTIONS={

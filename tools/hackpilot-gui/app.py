@@ -24,7 +24,7 @@ from pathlib import Path
 
 import webview  # pip install pywebview
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 BASE = Path.home() / "hackpilot"          # proyectos/evidencias del usuario
@@ -217,6 +217,106 @@ class Api:
             return
         self.state["findings"].append(f)
         _emit("finding", f)
+
+    # ---------- motor de análisis (identifica todo solo) ----------
+    def _run(self, cmd, timeout=180):
+        """Ejecuta un comando y devuelve (rc, salida) sin streamear a la UI."""
+        try:
+            p = subprocess.run(cmd, shell=True, executable="/bin/bash",
+                               cwd=self.state["cwd"], capture_output=True, text=True, timeout=timeout)
+            return p.returncode, (p.stdout or "") + (p.stderr or "")
+        except Exception as e:
+            return 1, str(e)
+
+    def analyze(self):
+        """Recon + interpretación automática: puertos, versiones, exploits (searchsploit),
+        shares SMB, mounts NFS, y sugerencias de siguiente paso. Emite 'intel'."""
+        ip = self.state.get("ip")
+        if not ip:
+            _emit("line", {"t": "err", "s": "Fija el objetivo (IP) primero."})
+            _emit("done", {"code": 1})
+            return {"ok": False}
+        threading.Thread(target=self._analyze_worker, args=(ip,), daemon=True).start()
+        return {"ok": True}
+
+    def _analyze_worker(self, ip):
+        import xml.etree.ElementTree as ET
+        prog = lambda s: _emit("line", {"t": "out", "s": s})
+        _emit("line", {"t": "cmd", "s": f"analizar {ip}"})
+        for d in ("nmap", "scans", "loot"):
+            try: (Path(self.state["cwd"]) / d).mkdir(exist_ok=True)
+            except Exception: pass
+        intel = {"ip": ip, "ports": [], "services": [], "exploits": [], "shares": [], "mounts": [], "next": []}
+
+        # 1) nmap -sCV
+        prog("[*] nmap -sCV (servicios y versiones)…")
+        self._run(f"nmap -Pn -sCV -oX nmap/analyze.xml {ip}", timeout=600)
+        services = []
+        try:
+            root = ET.parse(Path(self.state["cwd"]) / "nmap" / "analyze.xml").getroot()
+            for port in root.findall(".//port"):
+                stt = port.find("state")
+                if stt is None or stt.get("state") != "open":
+                    continue
+                pid = port.get("portid"); svc = port.find("service")
+                name = svc.get("name", "") if svc is not None else ""
+                product = svc.get("product", "") if svc is not None else ""
+                ver = svc.get("version", "") if svc is not None else ""
+                self._add_service(pid, name)
+                services.append({"port": pid, "name": name, "product": product, "version": ver})
+        except Exception as e:
+            prog(f"[!] no pude parsear nmap: {e}")
+        intel["ports"] = [s["port"] for s in services]
+        intel["services"] = services
+        prog(f"[+] {len(services)} puertos abiertos: {', '.join(intel['ports']) or '—'}")
+
+        # 2) searchsploit por servicio con versión
+        seen = set()
+        for s in services:
+            q = (f"{s['product']} {s['version']}").strip()
+            if not q or q in seen:
+                continue
+            seen.add(q)
+            rc, out = self._run(f"searchsploit --color=never {q}", timeout=60)
+            lines = [l for l in out.splitlines() if "|" in l and "Exploit Title" not in l and "---" not in l]
+            if lines:
+                intel["exploits"].append({"service": f"{s['port']}/{s['name']} {q}", "count": len(lines),
+                                          "top": [l.strip() for l in lines[:3]]})
+                prog(f"[+] searchsploit '{q}': {len(lines)} resultado(s)")
+
+        # 3) SMB
+        if any(p in intel["ports"] for p in ("139", "445")):
+            prog("[*] SMB: smbclient -L …")
+            rc, out = self._run(f"smbclient -L //{ip}/ -N", timeout=40)
+            for m in re.finditer(r"^\s*(\S+)\s+(Disk|IPC|Printer)\b", out, re.M):
+                if m.group(1) not in ("Sharename",):
+                    intel["shares"].append(m.group(1))
+            if intel["shares"]:
+                prog(f"[+] shares SMB: {', '.join(intel['shares'])}")
+
+        # 4) NFS
+        if any(p in intel["ports"] for p in ("2049", "111")):
+            prog("[*] NFS: showmount -e …")
+            rc, out = self._run(f"showmount -e {ip}", timeout=40)
+            for line in out.splitlines():
+                m = re.match(r"^(/\S+)", line.strip())
+                if m:
+                    intel["mounts"].append(m.group(1))
+            if intel["mounts"]:
+                prog(f"[+] mounts NFS: {', '.join(intel['mounts'])}")
+
+        # 5) sugerencias
+        names = " ".join(s["name"] for s in services)
+        if "http" in names: intel["next"].append("Web detectada → fuzzing de directorios (gobuster/feroxbuster) y nikto.")
+        if intel["shares"]: intel["next"].append(f"Explora los shares SMB: smbclient //{ip}/<share> -N")
+        if intel["mounts"]: intel["next"].append(f"Monta el NFS: sudo mount -t nfs {ip}:{intel['mounts'][0]} /mnt/x")
+        if "ftp" in names: intel["next"].append("FTP: revisa acceso anónimo y exploits del servicio (searchsploit).")
+        if intel["exploits"]: intel["next"].append("Hay exploits conocidos para las versiones detectadas — revísalos arriba.")
+        if not intel["next"]: intel["next"].append("Enumera cada servicio detectado uno por uno.")
+
+        _emit("intel", intel)
+        _emit("done", {"code": 0})
+        prog("[+] análisis completo — revisa el panel de Análisis.")
 
     def parse_nmap(self, emit_done=True):
         """Parsea los XML de nmap del proyecto → servicios + hallazgos (CVE/CVSS)."""
