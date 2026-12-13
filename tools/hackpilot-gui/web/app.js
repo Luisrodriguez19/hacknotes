@@ -1,6 +1,7 @@
 'use strict';
 // ---- estado local de la UI ----
 const UI = { cwd: '~', ports: [], findings: [], ip: null, name: null, running: false };
+const svcName = {};
 const hasBackend = () => !!(window.pywebview && window.pywebview.api);
 const api = () => window.pywebview.api;
 
@@ -44,6 +45,8 @@ window.hpOn = function(event, p){
   else if(event==='cwd'){ UI.cwd=p; ps.textContent=promptStr(); }
   else if(event==='clear'){ body.innerHTML=''; }
   else if(event==='service'){ addService(p.port,p.svc); }
+  else if(event==='finding'){ const d=(p.svc||'')+(p.cve?(' '+p.cve):'')+(p.cvss?(' · CVSS '+p.cvss):''); addFinding(p.sev,p.where,d); }
+  else if(event==='toast'){ termLine('m','• '+p); }
   else if(event==='sysinfo'){ if(p.cpu!=null)$('#m-cpu').textContent=p.cpu+'%'; if(p.ram!=null)$('#m-ram').textContent=p.ram+'%'; }
 };
 
@@ -51,7 +54,7 @@ window.hpOn = function(event, p){
 const SVCCOL={web:'var(--cyan)',ssh:'var(--amber)',smb:'var(--pink)',other:'var(--purple)'};
 function svcCat(port){ const w=['80','443','8080','8000','8443','8888','8081','3000']; if(w.includes(port))return'web'; if(port==='22')return'ssh'; if(['139','445'].includes(port))return'smb'; return'other'; }
 function addService(port,svc){
-  if(UI.ports.includes(port))return; UI.ports.push(port); UI.ports.sort((a,b)=>a-b);
+  if(UI.ports.includes(port))return; UI.ports.push(port); UI.ports.sort((a,b)=>a-b); svcName[port]=svc;
   const box=$('#svc'); if(box.querySelector('.muted'))box.innerHTML='';
   box.appendChild(el(`<div class="svc"><span class="dot" style="background:${SVCCOL[svcCat(port)]}"></span><span style="flex:1"><b>${port}</b>/tcp ${esc(svc)}</span></div>`));
   $('#s-ports').textContent=UI.ports.length; $('#s-ports2').textContent=UI.ports.length+' abiertos';
@@ -121,8 +124,41 @@ document.querySelectorAll('#nav a').forEach(a=>a.onclick=()=>{
   if(v==='dashboard'){ vDash.classList.remove('hide'); vGen.classList.add('hide'); return; }
   vDash.classList.add('hide'); vGen.classList.remove('hide');
   const d=VIEWS[v]||['ti-home',a.textContent.trim(),''];
-  $('#gv-ico').className='ti '+d[0]; $('#gv-title').textContent=d[1]; $('#gv-desc').textContent=d[2];
+  $('#gv-ico').className='ti '+d[0]; $('#gv-title').textContent=d[1];
+  if(v==='vulns'){ renderVulns(); }
+  else if(v==='evidencias'){ renderEvidence(); }
+  else if(v==='servicios'){ renderServices(); }
+  else { $('#gv-desc').innerHTML=esc(d[2]); }
 });
+function renderVulns(){
+  const box=$('#gv-desc');
+  if(!UI.findings.length){ box.innerHTML='<span class="muted">Sin vulnerabilidades aún. Corre <b>nmap -sV --script vuln -oA nmap/vuln {IP}</b> y se llenan solas.</span>'; return; }
+  let h='<table style="width:100%;border-collapse:collapse;font-size:12px">';
+  h+='<tr style="color:var(--muted);text-align:left"><th style="padding:6px">Sev</th><th>Dónde</th><th>Servicio</th><th>CVE</th><th>CVSS</th></tr>';
+  UI.findings.slice().sort((a,b)=>sevRank(a.sev)-sevRank(b.sev)).forEach(f=>{
+    const cls=f.sev==='CRIT'?'crit':f.sev==='ALTO'?'alto':'medio';
+    h+=`<tr style="border-top:1px solid #15202f"><td style="padding:6px"><span class="sev ${cls}">${f.sev}</span></td><td>${esc(f.where)}</td><td>${esc(f.svc||'')}</td><td>${esc(f.cve||'—')}</td><td>${f.cvss||'—'}</td></tr>`;
+  });
+  box.innerHTML=h+'</table>';
+}
+function renderServices(){
+  const box=$('#gv-desc');
+  if(!UI.ports.length){ box.innerHTML='<span class="muted">Sin servicios. Corre un escaneo de puertos.</span>'; return; }
+  box.innerHTML=UI.ports.map(p=>`<div class="svc"><span class="dot" style="background:${SVCCOL[svcCat(p)]}"></span><span><b>${p}</b>/tcp ${esc(svcName[p]||'')}</span></div>`).join('');
+}
+function renderEvidence(){
+  const box=$('#gv-desc');
+  box.innerHTML='<span class="muted">cargando…</span>';
+  const show=list=>{
+    if(!list||!list.length){ box.innerHTML='<span class="muted">Sin evidencias aún. Capturas, scans de nmap y logs aparecerán aquí con su hash de integridad.</span>'; return; }
+    let h='<table style="width:100%;border-collapse:collapse;font-size:12px">';
+    h+='<tr style="color:var(--muted);text-align:left"><th style="padding:6px">Archivo</th><th>Tamaño</th><th>sha256</th><th>Hora</th></tr>';
+    list.forEach(f=>{ h+=`<tr style="border-top:1px solid #15202f"><td style="padding:6px">${esc(f.name)}</td><td>${f.kb} KB</td><td style="font-family:monospace;color:var(--green)">${esc(f.sha256||'—')}</td><td>${esc(f.mtime||'')}</td></tr>`; });
+    box.innerHTML=h+'</table>';
+  };
+  if(hasBackend()) api().list_evidence().then(show); else show([]);
+}
+function sevRank(s){ return s==='CRIT'?0:s==='ALTO'?1:s==='MEDIO'?2:3; }
 document.querySelectorAll('.ttl-r[data-go]').forEach(t=>t.onclick=()=>{ const a=document.querySelector(`#nav a[data-v="${t.dataset.go}"]`); if(a)a.click(); });
 document.querySelectorAll('#tabs .tab').forEach(t=>t.onclick=()=>{document.querySelectorAll('#tabs .tab').forEach(x=>x.classList.remove('active'));t.classList.add('active');});
 document.querySelectorAll('.termtab').forEach(t=>t.onclick=()=>{document.querySelectorAll('.termtab').forEach(x=>x.classList.remove('active'));t.classList.add('active');});

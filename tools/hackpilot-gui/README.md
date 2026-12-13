@@ -41,9 +41,26 @@ web/ (UI)  ──►  window.pywebview.api  ──►  app.py (Api)  ──►  
 La UI es solo la cara; toda la ejecución (nmap, gobuster, etc.), el estado y las
 futuras integraciones (Faraday, Sliver, SIEM) viven en el backend de Python.
 
+## Ya incluido (v0.2)
+
+- **Parseo automático de nmap XML** → al terminar un `nmap ... -oA/-oX`, se extraen
+  servicios y **hallazgos con CVE/CVSS**, que llenan solos el panel *Vulnerabilidades*.
+- **Gestión de evidencias con hash sha256**: la vista *Gestión de evidencias* lista
+  capturas, scans y logs del proyecto con su hash de integridad y hora.
+- Vistas de **Servicios y versiones** y **Vulnerabilidades** con datos reales.
+
+## Iconos offline (opcional)
+
+Por defecto los iconos cargan de un CDN (necesita internet). Para usarla sin conexión:
+
+```bash
+./fetch-assets.sh          # descárgalos una vez con internet
+# luego en web/index.html cambia el <link> del CDN por:
+#   <link rel="stylesheet" href="assets/tabler-icons.min.css">
+```
+
 ## Roadmap
 
-- Parseo de nmap XML → hallazgos con CVSS/CVE en el panel de vulnerabilidades.
-- Gestión de evidencias con hash de integridad.
 - Integración con herramientas open source (Faraday, Sliver, BloodHound, VECTR).
 - Generación de informes (HTML/PDF) desde la propia GUI.
+- Gestión de proyectos/campañas múltiples y scope/autorizaciones.

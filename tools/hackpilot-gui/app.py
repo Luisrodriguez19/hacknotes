@@ -24,7 +24,7 @@ from pathlib import Path
 
 import webview  # pip install pywebview
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 BASE = Path.home() / "hackpilot"          # proyectos/evidencias del usuario
@@ -94,16 +94,90 @@ class Api:
         return {"cpu": cpu, "ram": ram}
 
     def list_evidence(self):
+        """Evidencias centralizadas con hash de integridad (sha256)."""
+        import hashlib
         d = Path(self.state.get("cwd") or Path.home())
         out = []
         try:
+            seen = set()
             for pat in ("*.png", "*.jpg", "nmap/*", "scans/*", "*.log", "loot/*"):
-                for f in d.glob(pat):
-                    if f.is_file():
-                        out.append({"name": f.name, "kb": max(1, f.stat().st_size // 1024)})
+                for f in sorted(d.glob(pat)):
+                    if not f.is_file() or f in seen:
+                        continue
+                    seen.add(f)
+                    h = ""
+                    try:
+                        if f.stat().st_size <= 50 * 1024 * 1024:
+                            hh = hashlib.sha256()
+                            with open(f, "rb") as fh:
+                                for chunk in iter(lambda: fh.read(65536), b""):
+                                    hh.update(chunk)
+                            h = hh.hexdigest()[:16]
+                    except Exception:
+                        pass
+                    out.append({"name": str(f.relative_to(d)), "kb": max(1, f.stat().st_size // 1024),
+                                "sha256": h, "mtime": datetime.fromtimestamp(f.stat().st_mtime).strftime("%H:%M")})
         except Exception:
             pass
-        return out[:200]
+        return out[:300]
+
+    def get_findings(self):
+        return self.state.get("findings", [])
+
+    def _add_service(self, port, svc):
+        if port not in self.state["open_ports"]:
+            self.state["open_ports"].append(port)
+            self.state["open_ports"].sort(key=int)
+            _emit("service", {"port": port, "svc": svc})
+
+    def _add_finding_struct(self, sev, where, svc, cvss=None, cve=""):
+        f = {"sev": sev, "where": where, "svc": svc, "cvss": cvss, "cve": cve}
+        key = (sev, where, svc)
+        if any((x["sev"], x["where"], x["svc"]) == key for x in self.state["findings"]):
+            return
+        self.state["findings"].append(f)
+        _emit("finding", f)
+
+    def parse_nmap(self, emit_done=True):
+        """Parsea los XML de nmap del proyecto → servicios + hallazgos (CVE/CVSS)."""
+        import xml.etree.ElementTree as ET
+        d = Path(self.state.get("cwd") or Path.home())
+        found = 0
+        for xf in sorted((d / "nmap").glob("*.xml")) if (d / "nmap").exists() else []:
+            try:
+                root = ET.parse(xf).getroot()
+            except Exception:
+                continue
+            for host in root.findall("host"):
+                for port in host.findall(".//port"):
+                    stt = port.find("state")
+                    if stt is None or stt.get("state") != "open":
+                        continue
+                    pid = port.get("portid")
+                    svc = port.find("service")
+                    name = svc.get("name", "") if svc is not None else ""
+                    product = svc.get("product", "") if svc is not None else ""
+                    ver = svc.get("version", "") if svc is not None else ""
+                    self._add_service(pid, name)
+                    best = None
+                    for scr in port.findall("script"):
+                        out = scr.get("output", "") or ""
+                        for m in re.finditer(r"(CVE-\d{4}-\d{4,7})[^\d]{0,40}?(\d{1,2}\.\d)?", out):
+                            cve = m.group(1)
+                            score = float(m.group(2)) if m.group(2) else None
+                            if best is None or (score or 0) > (best[1] or 0):
+                                best = (cve, score)
+                    svcstr = " ".join(x for x in (name, product, ver) if x)
+                    if best:
+                        sc = best[1] or 0
+                        sev = "CRIT" if sc >= 9 else "ALTO" if sc >= 7 else "MEDIO"
+                        self._add_finding_struct(sev, f"{pid}/tcp", svcstr, best[1], best[0])
+                        found += 1
+        if emit_done:
+            _emit("done", {"code": 0})
+        if found:
+            _emit("toast", f"nmap: {found} hallazgo(s) con CVE detectado(s)")
+        return {"found": found, "ports": len(self.state["open_ports"])}
 
     # ---------- ejecución de comandos (streaming) ----------
     def run_command(self, cmd):
@@ -165,6 +239,12 @@ class Api:
         code = self.proc.wait()
         self.proc = None
         _emit("done", {"code": code})
+        # al terminar un nmap con salida XML, parsea servicios y hallazgos solo
+        if "nmap" in cmd and ("-oA" in cmd or "-oX" in cmd):
+            try:
+                self.parse_nmap(emit_done=False)
+            except Exception:
+                pass
 
     def cancel(self):
         self.cancelled = True
