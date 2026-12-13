@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HackPilot — Red Team Operations</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.5.0/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+
+  <!-- TOP BAR -->
+  <div class="top">
+    <div class="logo">
+      <div class="mark">HP</div>
+      <div><b>HackPilot</b><span>RED TEAM OPS v0.1</span></div>
+    </div>
+    <input class="tin" id="in-name" placeholder="proyecto" style="width:110px">
+    <input class="tin" id="in-ip" placeholder="IP objetivo" style="width:130px">
+    <input class="tin" id="in-dom" placeholder="dominio (opc)" style="width:120px">
+    <button class="btn" id="btn-fijar">FIJAR</button>
+    <div class="chip"><i class="ti ti-clock"></i><div><div class="k">Sesión</div><div class="v green" id="t-clock">00:00:00</div></div></div>
+    <div class="spacer"></div>
+    <div class="meter">CPU <b id="m-cpu">—</b></div>
+    <div class="meter">RAM <b id="m-ram">—</b></div>
+    <div class="ic"><i class="ti ti-refresh"></i></div>
+  </div>
+
+  <!-- MIDDLE -->
+  <div class="mid">
+    <nav class="nav" id="nav">
+      <a class="active" data-v="dashboard"><i class="ti ti-home"></i> Dashboard</a>
+      <a data-v="proyectos"><i class="ti ti-folders"></i> Proyectos / Sesiones</a>
+      <div class="grp">RECONOCIMIENTO</div>
+      <a data-v="scanner"><i class="ti ti-radar"></i> Scanner inteligente</a>
+      <a data-v="osint"><i class="ti ti-world-search"></i> OSINT</a>
+      <a data-v="mapa"><i class="ti ti-affiliate"></i> Cartografía de red</a>
+      <div class="grp">ENUMERACIÓN</div>
+      <a data-v="servicios"><i class="ti ti-server-2"></i> Servicios y versiones</a>
+      <a data-v="vulns"><i class="ti ti-bug"></i> Vulnerabilidades</a>
+      <a data-v="exploit"><i class="ti ti-crosshair"></i> Explotación</a>
+      <div class="grp">POST-EXPLOTACIÓN</div>
+      <a data-v="shells"><i class="ti ti-terminal"></i> Shells / Sesiones</a>
+      <a data-v="privesc"><i class="ti ti-arrow-big-up-lines"></i> Escalada de privilegios</a>
+      <a data-v="lateral"><i class="ti ti-arrows-shuffle"></i> Movimiento lateral</a>
+      <a data-v="persist"><i class="ti ti-anchor"></i> Persistencia</a>
+      <div class="grp">REPORTES Y EVIDENCIAS</div>
+      <a data-v="informes"><i class="ti ti-file-text"></i> Informes</a>
+      <a data-v="evidencias"><i class="ti ti-folder"></i> Gestión de evidencias</a>
+      <div class="grp">UTILIDADES</div>
+      <a data-v="tools"><i class="ti ti-tools"></i> Herramientas</a>
+      <a data-v="ref"><i class="ti ti-book"></i> Referencia</a>
+      <a data-v="doctor"><i class="ti ti-stethoscope"></i> Doctor</a>
+      <div class="mode"><b>● Modo: Red Team</b><span>Nivel: Avanzado</span></div>
+    </nav>
+
+    <main class="center" id="center">
+      <section data-view="dashboard">
+        <div class="hero">
+          <div class="brand">
+            <h1>Hack<span>Pilot</span></h1>
+            <div class="sub">PLANIFICA · EJECUTA · ANALIZA · REPORTA</div>
+            <div class="tag">Tu copiloto en operaciones de Red Team · uso autorizado únicamente</div>
+          </div>
+          <div class="panel summary">
+            <h3><i class="ti ti-target"></i> Resumen del objetivo <span class="badge-on">● en línea</span></h3>
+            <div class="row"><span class="k">IP / Dominio</span><span class="v" id="s-ip">—</span></div>
+            <div class="row"><span class="k">Proyecto</span><span class="v" id="s-name">—</span></div>
+            <div class="row"><span class="k">Puertos</span><span class="v" id="s-ports">0</span></div>
+            <div class="row"><span class="k">Hallazgos</span><span class="v" id="s-find">0</span></div>
+            <div class="ring" id="s-ring"><div><b id="s-pct">0%</b><small>avance</small></div></div>
+          </div>
+        </div>
+
+        <div class="tabs" id="tabs">
+          <div class="tab active"><i class="ti ti-activity"></i> Flujo de trabajo</div>
+          <div class="tab"><i class="ti ti-list-check"></i> Resultados</div>
+          <div class="tab"><i class="ti ti-affiliate"></i> Mapa de red</div>
+          <div class="tab"><i class="ti ti-bug"></i> Vulnerabilidades</div>
+        </div>
+
+        <div class="flow" id="flow">
+          <div class="step pend" data-ph="recon"><div class="ico"><i class="ti ti-target"></i></div><b>Reconocimiento</b><small>Descubrir objetivo</small><span class="chk"><i class="ti ti-circle"></i></span></div>
+          <span class="arrow"><i class="ti ti-chevron-right"></i></span>
+          <div class="step pend" data-ph="enum"><div class="ico"><i class="ti ti-stack-2"></i></div><b>Enumeración</b><small>Recolectar info</small><span class="chk"><i class="ti ti-circle"></i></span></div>
+          <span class="arrow"><i class="ti ti-chevron-right"></i></span>
+          <div class="step pend" data-ph="exp"><div class="ico"><i class="ti ti-crosshair"></i></div><b>Explotación</b><small>Obtener acceso</small><span class="chk"><i class="ti ti-circle"></i></span></div>
+          <span class="arrow"><i class="ti ti-chevron-right"></i></span>
+          <div class="step pend" data-ph="post"><div class="ico"><i class="ti ti-crown"></i></div><b>Post-explotación</b><small>Elevar privilegios</small><span class="chk"><i class="ti ti-circle"></i></span></div>
+          <span class="arrow"><i class="ti ti-chevron-right"></i></span>
+          <div class="step pend" data-ph="rep"><div class="ico"><i class="ti ti-file-text"></i></div><b>Informe</b><small>Documentar</small><span class="chk"><i class="ti ti-circle"></i></span></div>
+        </div>
+
+        <div class="grid4">
+          <div class="panel">
+            <h3><i class="ti ti-alert-triangle" style="color:var(--red)"></i> Hallazgos críticos <span class="ttl-r" data-go="vulns">ver todos →</span></h3>
+            <div id="findings"><p class="muted">Sin hallazgos aún — corre un escaneo.</p></div>
+          </div>
+          <div class="panel">
+            <h3><i class="ti ti-server-2"></i> Servicios detectados <span class="ttl-r" id="s-ports2">0 abiertos</span></h3>
+            <div id="svc"><p class="muted">Sin servicios aún.</p></div>
+          </div>
+          <div class="panel">
+            <h3><i class="ti ti-bolt"></i> Acciones rápidas</h3>
+            <div class="qtools">
+              <div class="qtool" data-cmd="nmap -sS -p- -T4 --min-rate 2000 -oA nmap/allports {IP}"><i class="ti ti-radar"></i> Nmap full</div>
+              <div class="qtool" data-cmd="nmap -sCV -oN nmap/serv.nmap {IP}"><i class="ti ti-list-search"></i> Nmap serv</div>
+              <div class="qtool" data-cmd="gobuster dir -u http://{IP} -w /usr/share/wordlists/dirb/common.txt -t 40"><i class="ti ti-folder-search"></i> Gobuster</div>
+              <div class="qtool" data-cmd="nikto -h http://{IP}"><i class="ti ti-shield-search"></i> Nikto</div>
+            </div>
+          </div>
+          <div class="panel">
+            <h3><i class="ti ti-history"></i> Siguiente paso</h3>
+            <p id="nextstep" class="muted">Fija el objetivo (IP) arriba y pulsa FIJAR.</p>
+          </div>
+        </div>
+      </section>
+
+      <section data-view="generic" class="hide">
+        <div class="viewtitle"><i id="gv-ico" class="ti ti-home"></i> <span id="gv-title">Sección</span></div>
+        <div class="panel"><p class="muted" id="gv-desc"></p></div>
+      </section>
+    </main>
+
+    <aside class="right">
+      <div class="panel" style="margin-bottom:12px">
+        <h3><i class="ti ti-notes"></i> Notas de la sesión</h3>
+        <div class="notes" id="notes"><span class="muted"># añade notas durante la operación</span></div>
+      </div>
+      <div class="panel">
+        <h3><i class="ti ti-bolt"></i> Herramientas rápidas</h3>
+        <div class="qtools">
+          <div class="qtool" data-cmd="nmap -sCV {IP}"><i class="ti ti-radar"></i> Nmap</div>
+          <div class="qtool" data-cmd="msfconsole"><i class="ti ti-crosshair"></i> Metasploit</div>
+          <div class="qtool" data-cmd="sqlmap -u http://{IP}"><i class="ti ti-database"></i> SQLMap</div>
+          <div class="qtool" data-cmd="hashcat -m 0 hash.txt rockyou.txt"><i class="ti ti-key"></i> Hashcat</div>
+          <div class="qtool" data-cmd="enum4linux-ng -A {IP}"><i class="ti ti-server-cog"></i> enum4linux</div>
+          <div class="qtool" data-cmd="responder -I tun0"><i class="ti ti-ear"></i> Responder</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- TERMINAL -->
+  <div class="termwrap">
+    <div class="termtabs">
+      <div class="termtab active"><i class="ti ti-terminal-2"></i> Terminal</div>
+      <div class="termtab"><i class="ti ti-ear"></i> Listeners</div>
+      <div class="termtab"><i class="ti ti-file-text"></i> Logs</div>
+      <div class="termtab"><i class="ti ti-folder"></i> Evidencias</div>
+    </div>
+    <div class="termbody" id="termbody">
+<div class="m">HackPilot — terminal real. Escribe un comando y Enter. (uso autorizado únicamente)</div>
+    </div>
+    <div class="running hide" id="running"><i class="ti ti-loader-2"></i> ejecutando… (Ctrl+C cancela)</div>
+    <div class="prompt">
+      <span class="ps" id="ps">~ ❯</span>
+      <input id="cmd" autocomplete="off" placeholder="escribe un comando y Enter…">
+    </div>
+  </div>
+
+  <!-- STATUS -->
+  <div class="status">
+    <span class="on">● Conectado</span>
+    <span id="st-ip">sin objetivo</span>
+    <span id="st-mode">Entorno: Pentest</span>
+    <span class="spacer"></span>
+    <span>HackPilot GUI v0.1</span>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
