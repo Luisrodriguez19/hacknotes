@@ -62,7 +62,7 @@ function runCmd(v){
 // ---- puente backend → UI ----
 window.hpOn = function(event, p){
   if(event==='line'){ termLine(p.t==='cmd'?'cmd':(p.t==='err'?'err':'out'), p.t==='cmd'?('$ '+p.s):p.s); if(p.t!=='cmd') reactToLine(p.s); }
-  else if(event==='done'){ setRunning(false); termLine('m','— fin (exit '+p.code+') —'); }
+  else if(event==='done'){ setRunning(false); if(p.code===0) termLine('ok','✓ completado correctamente (exit 0)'); else termLine('err','✗ terminó con error (exit '+p.code+') — revisa la salida de arriba'); }
   else if(event==='cwd'){ UI.cwd=p; ps.textContent=promptStr(); }
   else if(event==='clear'){ body.innerHTML=''; }
   else if(event==='service'){ addService(p.port,p.svc); }
@@ -190,6 +190,15 @@ document.querySelectorAll('#nav a').forEach(a=>a.onclick=()=>{
   else { $('#gv-desc').innerHTML=esc(d[2]); }
   if(v!=='analisis') renderActions(v);
 });
+function shareInfo(name){
+  const n=String(name).toLowerCase().replace(/\$+$/,'');
+  if(n==='anonymous'||n==='public'||n==='guest') return ['Acceso anónimo (entras SIN usuario ni clave). Suele ser el más jugoso: logs, backups o archivos con credenciales. Conéctate y descarga todo.','jugoso'];
+  if(n==='ipc') return ['Canal de control (named pipes), NO de archivos. No busques documentos aquí; sirve para enumerar usuarios y políticas con enum4linux o rpcclient.','medio'];
+  if(n==='print') return ['Drivers de impresora. Casi siempre denegado (como te salió ACCESS_DENIED) y rara vez útil.','bajo'];
+  if(n==='c'||n==='admin') return ['Compartición administrativa del sistema (todo el disco). Solo accesible con credenciales de administrador.','bajo'];
+  if(n==='netlogon'||n==='sysvol') return ['Share de dominio (Active Directory). Puede tener scripts o GPO con credenciales en texto; muy interesante en entornos Windows.','jugoso'];
+  return ['Share personalizado (lo creó el admin). Conéctate y revísalo: puede tener documentos, config o credenciales.','medio'];
+}
 function renderIntel(){
   const box=$('#gv-desc'); const p=UI.intel;
   if(!p){ box.innerHTML='<span class="muted">Aún no hay análisis. Fija el objetivo y pulsa <b style="color:var(--green)">⚡ Analizar</b> (arriba). HackPilot corre el recon y te identifica puertos, versiones, exploits, shares, mounts y <b>cómo atacarlos</b>.</span>'; return; }
@@ -205,7 +214,15 @@ function renderIntel(){
   box.appendChild(s2);
   // shares SMB -> cómo atacarlos
   const s3=sect('<i class="ti ti-folder-share"></i> Shares SMB — cómo atacarlos');
-  if(p.shares.length){ s3.insertAdjacentHTML('beforeend','<p class="why"><b>¿Por qué es aprovechable?</b> Un recurso compartido accesible sin credenciales (anonymous/guest) es una mala configuración: te deja <b>leer archivos internos</b> y buscar credenciales, claves SSH o backups; si además tiene <b>escritura</b>, puedes subir un payload. <b>Conectar</b> entra al share para navegarlo; <b>Ver permisos</b> (smbmap) te dice en cuáles tienes lectura/escritura — ahí está lo aprovechable.</p>'); p.shares.forEach(sh=>{ const name=(String(sh).match(/[\w$.\-]+/)||[sh])[0]; const r=el('<div class="intel-row"></div>'); r.appendChild(el('<code style="min-width:120px">'+esc(sh)+'</code>')); const b1=mkBtn('Conectar','var(--green)','#1c5a3e'); b1.onclick=()=>{ runAction('smbclient //{IP}/'+name+' -N'); goTerm(); }; const b2=mkBtn('Ver permisos','var(--cyan)','var(--line)'); b2.onclick=()=>{ runAction('smbmap -H {IP}'); goTerm(); }; r.appendChild(b1); r.appendChild(b2); s3.appendChild(r); }); } else s3.insertAdjacentHTML('beforeend','<span class="muted">—</span>');
+  if(p.shares.length){ s3.insertAdjacentHTML('beforeend','<p class="why"><b>¿Por qué es aprovechable?</b> Un recurso compartido accesible sin credenciales (anonymous/guest) es una mala configuración: te deja <b>leer archivos internos</b> y buscar credenciales, claves SSH o backups; si además tiene <b>escritura</b>, puedes subir un payload. <b>Conectar</b> entra al share para navegarlo; <b>Ver permisos</b> (smbmap) te dice en cuáles tienes lectura/escritura — ahí está lo aprovechable.</p>'); p.shares.forEach(sh=>{ const name=(String(sh).match(/[\w$.\-]+/)||[sh])[0]; const info=shareInfo(name);
+    const item=el('<div class="share-item"></div>');
+    const r=el('<div class="intel-row"></div>'); r.appendChild(el('<code style="min-width:120px">'+esc(sh)+'</code><span class="badge-'+info[1]+'">'+(info[1]==='jugoso'?'prioritario':info[1]==='bajo'?'poco útil':'revisar')+'</span>'));
+    const b1=mkBtn('Conectar','var(--green)','#1c5a3e'); b1.onclick=()=>{ runAction('smbclient //{IP}/'+name+' -N'); goTerm(); };
+    const b2=mkBtn('Ver permisos','var(--cyan)','var(--line)'); b2.onclick=()=>{ runAction('smbmap -H {IP}'); goTerm(); };
+    r.appendChild(b1); r.appendChild(b2); item.appendChild(r);
+    item.appendChild(el('<div class="sharenote">'+esc(info[0])+'</div>'));
+    s3.appendChild(item);
+  }); } else s3.insertAdjacentHTML('beforeend','<span class="muted">—</span>');
   box.appendChild(s3);
   // mounts NFS -> cómo atacarlos
   const s4=sect('<i class="ti ti-database-share"></i> Mounts NFS — cómo atacarlos');

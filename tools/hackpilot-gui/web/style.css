@@ -124,6 +124,12 @@ body{background:var(--bg);color:var(--txt);font-family:"Segoe UI",system-ui,sans
 .vuln-id{flex:1;min-width:180px;font-family:"JetBrains Mono",Consolas,monospace;font-size:12px}
 .why{font-size:11.5px;color:#9fb3c8;line-height:1.5;background:#0b1f17;border-left:3px solid #1c5a3e;border-radius:6px;padding:8px 11px;margin:2px 0 10px}
 .why b{color:var(--green)}
+.termbody .ok{color:var(--green);font-weight:600}
+.share-item{padding:4px 0 8px;border-bottom:1px solid #15202f}
+.sharenote{font-size:11px;color:var(--muted);line-height:1.45;margin:3px 0 0 2px}
+.badge-jugoso{background:#0c2b1e;color:var(--green);border:1px solid #1c5a3e;border-radius:12px;padding:1px 8px;font-size:10px;font-weight:700;margin-left:8px}
+.badge-medio{background:#241a2e;color:var(--purple);border:1px solid #3d2a5e;border-radius:12px;padding:1px 8px;font-size:10px;font-weight:700;margin-left:8px}
+.badge-bajo{background:#20262e;color:var(--muted);border:1px solid #2b3647;border-radius:12px;padding:1px 8px;font-size:10px;font-weight:700;margin-left:8px}
 
 /* selección / copiar-pegar */
 .termbody,#notes-ta,textarea,input,code,.panel,.viewtitle,.act-desc{user-select:text;-webkit-user-select:text}
