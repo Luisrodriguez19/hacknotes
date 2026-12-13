@@ -24,7 +24,7 @@ from pathlib import Path
 
 import webview  # pip install pywebview
 
-__version__ = "0.8.4"
+__version__ = "0.8.5"
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 BASE = Path.home() / "hackpilot"          # proyectos/evidencias del usuario
@@ -86,6 +86,93 @@ class Api:
                 (d / sub).mkdir(exist_ok=True)
             self.state["cwd"] = str(d)
         return self.state
+
+    # ---------- sesiones persistentes (en disco) ----------
+    def _session_key(self, payload):
+        k = (payload.get("name") or payload.get("ip") or "").strip()
+        return re.sub(r"[^\w.\-]+", "_", k) if k else ""
+
+    def save_session(self, payload):
+        """Guarda el estado de la sesión en ~/hackpilot/<proyecto>/session.json."""
+        import json
+        try:
+            payload = dict(payload or {})
+            key = self._session_key(payload)
+            if not key:
+                return {"ok": False}
+            d = BASE / key
+            d.mkdir(parents=True, exist_ok=True)
+            payload["ts"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+            with open(d / "session.json", "w") as f:
+                json.dump(payload, f)
+            try:
+                (BASE / ".last").write_text(key)
+            except Exception:
+                pass
+            return {"ok": True, "key": key}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def list_sessions(self):
+        """Lista las sesiones guardadas, más reciente primero."""
+        import json
+        out = []
+        try:
+            for sf in BASE.glob("*/session.json"):
+                try:
+                    p = json.load(open(sf))
+                    out.append({
+                        "key": sf.parent.name,
+                        "name": p.get("name") or "",
+                        "ip": p.get("ip") or "",
+                        "domain": p.get("domain") or "",
+                        "ports": len(p.get("ports") or []),
+                        "findings": len(p.get("findings") or []),
+                        "ts": p.get("ts") or "",
+                    })
+                except Exception:
+                    continue
+        except Exception:
+            pass
+        out.sort(key=lambda x: x.get("ts", ""), reverse=True)
+        return out
+
+    def load_session(self, key):
+        """Carga una sesión guardada y ajusta el estado del backend."""
+        import json
+        try:
+            d = BASE / re.sub(r"[^\w.\-]+", "_", key or "")
+            sf = d / "session.json"
+            if not sf.exists():
+                return {"ok": False}
+            p = json.load(open(sf))
+            self.state.update(name=p.get("name") or None, ip=p.get("ip") or None,
+                              domain=p.get("domain") or None,
+                              open_ports=[str(x) for x in (p.get("ports") or [])],
+                              findings=p.get("findings") or [])
+            d.mkdir(parents=True, exist_ok=True)
+            for sub in ("nmap", "scans", "loot"):
+                (d / sub).mkdir(exist_ok=True)
+            self.state["cwd"] = str(d)
+            try:
+                (BASE / ".last").write_text(d.name)
+            except Exception:
+                pass
+            return {"ok": True, "session": p}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def last_session(self):
+        """Devuelve la última sesión usada (para restaurar al abrir), o None."""
+        try:
+            key = (BASE / ".last").read_text().strip()
+            if key:
+                r = self.load_session(key)
+                if r.get("ok"):
+                    return r.get("session")
+        except Exception:
+            pass
+        return None
 
     def sysinfo(self):
         cpu = ram = None

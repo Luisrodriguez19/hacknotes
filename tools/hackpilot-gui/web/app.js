@@ -68,8 +68,8 @@ window.hpOn = function(event, p){
   else if(event==='service'){ addService(p.port,p.svc); }
   else if(event==='finding'){ const d=(p.svc||'')+(p.cve?(' '+p.cve):'')+(p.cvss?(' · CVSS '+p.cvss):''); addFinding(p.sev,p.where,d); }
   else if(event==='toast'){ termLine('m','• '+p); }
-  else if(event==='intel'){ UI.intel=p; setRunning(false); termLine('m','• análisis listo — abre «Análisis inteligente»'); goSection('analisis'); renderNextStep(); }
-  else if(event==='vulns'){ UI.vulns=p||[]; termLine('m','• vulnerabilidades priorizadas — abre «Vulnerabilidades»'); goSection('vulns'); }
+  else if(event==='intel'){ UI.intel=p; setRunning(false); termLine('m','• análisis listo — abre «Análisis inteligente»'); goSection('analisis'); renderNextStep(); saveSession(); }
+  else if(event==='vulns'){ UI.vulns=p||[]; termLine('m','• vulnerabilidades priorizadas — abre «Vulnerabilidades»'); goSection('vulns'); saveSession(); }
   else if(event==='record'){ $('#rec-ind').classList.toggle('hide',!p.on); if(p.on&&p.path) termLine('m','● grabando en '+p.path); else if(!p.on) termLine('m','● grabación detenida'); }
   else if(event==='sysinfo'){ if(p.cpu!=null)$('#m-cpu').textContent=p.cpu+'%'; if(p.ram!=null)$('#m-ram').textContent=p.ram+'%'; }
 };
@@ -82,14 +82,14 @@ function addService(port,svc){
   const box=$('#svc'); if(box.querySelector('.muted'))box.innerHTML='';
   box.appendChild(el(`<div class="svc"><span class="dot" style="background:${SVCCOL[svcCat(port)]}"></span><span style="flex:1"><b>${port}</b>/tcp ${esc(svc)}</span></div>`));
   $('#s-ports').textContent=UI.ports.length; $('#s-ports2').textContent=UI.ports.length+' abiertos';
-  refreshPhases(); refreshProgress();
+  refreshPhases(); refreshProgress(); saveSession();
 }
 function addFinding(sev,where,desc){
   UI.findings.push({sev,where,desc});
   const box=$('#findings'); if(box.querySelector('.muted'))box.innerHTML='';
   const cls=sev==='CRIT'?'crit':sev==='ALTO'?'alto':'medio';
   box.appendChild(el(`<div class="find"><span class="sev ${cls}">${sev}</span><span>${esc(where)} ${esc(desc)}</span></div>`));
-  $('#s-find').textContent=UI.findings.length; refreshPhases(); refreshProgress();
+  $('#s-find').textContent=UI.findings.length; refreshPhases(); refreshProgress(); saveSession();
 }
 function phaseState(){ if(!UI.ip||!UI.ports.length)return'recon'; if(!UI.findings.length)return'enum'; return'exp'; }
 function refreshPhases(){
@@ -144,7 +144,7 @@ $('#btn-fijar').onclick=()=>{
   $('#st-ip').textContent=ip||'sin objetivo';
   if(hasBackend()) api().set_target(name,ip,dom).then(st=>{ if(st&&st.cwd){UI.cwd=st.cwd;ps.textContent=promptStr();} loadNotes(); });
   else { UI.cwd= name? ('~/hackpilot/'+name): '~'; ps.textContent=promptStr(); }
-  refreshPhases(); refreshProgress();
+  refreshPhases(); refreshProgress(); saveSession();
 };
 
 // ---- acciones rápidas ----
@@ -186,6 +186,7 @@ document.querySelectorAll('#nav a').forEach(a=>a.onclick=()=>{
   else if(v==='evidencias'){ renderEvidence(); }
   else if(v==='servicios'){ renderServices(); }
   else if(v==='analisis'){ renderIntel(); }
+  else if(v==='proyectos'){ renderSessions(); }
   else { $('#gv-desc').innerHTML=esc(d[2]); }
   if(v!=='analisis') renderActions(v);
 });
@@ -481,6 +482,45 @@ function buildActions(v, box, opts){
   box.appendChild(wrap);
 }
 function renderActions(v){ if(v==='doctor'){ renderDoctor(); return; } buildActions(v, $('#gv-desc')); }
+
+// ---- sesiones persistentes (guardadas en disco por el backend) ----
+let _saveT=null;
+function snapshot(){ return { name:UI.name, ip:UI.ip, domain:($('#in-dom')?($('#in-dom').value.trim()||null):null), ports:UI.ports, svcName:svcName, findings:UI.findings, intel:UI.intel||null, vulns:UI.vulns||[], notes:(notesTA?notesTA.value:'') }; }
+function saveSession(){ if(!hasBackend()||!api().save_session) return; if(!UI.ip&&!UI.name) return; clearTimeout(_saveT); _saveT=setTimeout(()=>{ try{ api().save_session(snapshot()); }catch(e){} },500); }
+function clearState(){
+  UI.ports=[]; for(const k in svcName) delete svcName[k]; UI.findings=[]; UI.intel=null; UI.vulns=[];
+  const sv=$('#svc'); if(sv) sv.innerHTML='<p class="muted">Sin servicios aún.</p>';
+  const fi=$('#findings'); if(fi) fi.innerHTML='<p class="muted">Sin hallazgos aún — corre un escaneo.</p>';
+  const a=$('#s-ports'); if(a)a.textContent='0'; const b=$('#s-ports2'); if(b)b.textContent='0 abiertos'; const c=$('#s-find'); if(c)c.textContent='0';
+}
+function restoreSession(p){
+  if(!p) return;
+  clearState();
+  UI.ip=p.ip||null; UI.name=p.name||null;
+  if($('#in-name'))$('#in-name').value=p.name||''; if($('#in-ip'))$('#in-ip').value=p.ip||''; if($('#in-dom'))$('#in-dom').value=p.domain||'';
+  if($('#s-ip'))$('#s-ip').textContent=(p.ip||'—')+(p.domain?(' · '+p.domain):''); if($('#s-name'))$('#s-name').textContent=p.name||'—'; if($('#st-ip'))$('#st-ip').textContent=p.ip||'sin objetivo';
+  (p.ports||[]).forEach(pt=>addService(String(pt), (p.svcName&&p.svcName[pt])||''));
+  (p.findings||[]).forEach(f=>addFinding(f.sev,f.where,f.desc));
+  UI.intel=p.intel||null; UI.vulns=p.vulns||[];
+  if(notesTA) notesTA.value=p.notes||'';
+  if(hasBackend()) api().get_state().then(st=>{ if(st&&st.cwd){UI.cwd=st.cwd; ps.textContent=promptStr();} });
+  refreshPhases(); refreshProgress();
+}
+function renderSessions(){
+  const box=$('#gv-desc'); box.innerHTML='<span class="muted">cargando…</span>';
+  const show=list=>{
+    if(!list||!list.length){ box.innerHTML='<span class="muted">Sin sesiones guardadas aún. Fija un objetivo (IP/proyecto) y se guarda solo; aquí podrás reabrirlo.</span>'; return; }
+    box.innerHTML='';
+    box.insertAdjacentHTML('beforeend','<p class="why">Cada objetivo que fijas se guarda en <code>~/hackpilot/&lt;proyecto&gt;/session.json</code> (puertos, hallazgos, intel, notas). Ábrelo cuando quieras continuar.</p>');
+    list.forEach(s=>{ const r=el('<div class="intel-row"></div>');
+      r.appendChild(el('<span style="flex:1;min-width:200px"><b>'+esc(s.name||s.ip)+'</b> <span class="muted">· '+esc(s.ip||'')+(s.domain?(' · '+esc(s.domain)):'')+' · '+s.ports+' puertos · '+s.findings+' hallazgos · '+esc(s.ts||'')+'</span></span>'));
+      const b=mkBtn('Abrir','var(--green)','#1c5a3e'); b.onclick=()=>openSession(s.key); r.appendChild(b);
+      box.appendChild(r);
+    });
+  };
+  if(hasBackend()&&api().list_sessions) api().list_sessions().then(show); else show([]);
+}
+function openSession(key){ if(!(hasBackend()&&api().load_session)) return; api().load_session(key).then(r=>{ if(r&&r.ok&&r.session){ restoreSession(r.session); termLine('m','• sesión abierta: '+(r.session.name||r.session.ip)); goSection('dashboard'); } else termLine('err','• no se pudo abrir la sesión'); }); }
 // CVEs conocidos explotables -> cómo probarlos / el camino
 const CURATED={
   'CVE-2015-3306':{name:'ProFTPD 1.3.5 mod_copy (RCE)',acts:[['Metasploit','msfconsole -q -x "use exploit/unix/ftp/proftpd_modcopy_exec; set RHOSTS {IP}; set SITEPATH /var/www/html; run"'],['Buscar exploit','searchsploit proftpd 1.3.5'],['Vía manual (mod_copy)','nc {IP} 21   # luego: SITE CPFR /ruta  y  SITE CPTO /destino']]},
@@ -560,7 +600,7 @@ let s=0; setInterval(()=>{ s++; const h=String(Math.floor(s/3600)).padStart(2,'0
 function toggleRecord(){ if(hasBackend()) api().toggle_record(); else { const on=!$('#rec-ind').classList.contains('hide')?false:true; $('#rec-ind').classList.toggle('hide',!on); termLine('m', on?'● (demo) grabando':'● grabación detenida'); } }
 const recBtn=document.getElementById('btn-record'); if(recBtn) recBtn.onclick=toggleRecord;
 const notesTA=document.getElementById('notes-ta');
-function saveNotes(){ if(hasBackend()) api().save_notes(notesTA.value).then(r=>{ termLine('m', r&&r.ok?('• notas guardadas en '+r.path):'• no se pudieron guardar las notas'); }); else termLine('m','• (demo) notas guardadas'); }
+function saveNotes(){ if(hasBackend()) api().save_notes(notesTA.value).then(r=>{ termLine('m', r&&r.ok?('• notas guardadas en '+r.path):'• no se pudieron guardar las notas'); }); else termLine('m','• (demo) notas guardadas'); saveSession(); }
 const snBtn=document.getElementById('btn-savenotes'); if(snBtn) snBtn.onclick=saveNotes;
 function loadNotes(){ if(hasBackend()) api().load_notes().then(t=>{ if(t) notesTA.value=t; }); }
 
@@ -654,4 +694,9 @@ function copyText(t){ try{ if(navigator.clipboard&&navigator.clipboard.writeText
 // init
 refreshPhases(); refreshProgress(); setLevel(UI.level);
 termLine('m','✓ HackPilot v0.8.1 cargado — zoom A-/A+ (el % cambia arriba), arrastra los bordes cian para redimensionar, nivel: '+UI.level);
-window.addEventListener('pywebviewready', ()=>{ api().get_state().then(st=>{ if(st){ if(st.cwd){UI.cwd=st.cwd;ps.textContent=promptStr();} if(st.lhost){UI.lhost=st.lhost;} } }); loadNotes(); });
+window.addEventListener('pywebviewready', ()=>{
+  api().get_state().then(st=>{ if(st){ if(st.cwd){UI.cwd=st.cwd;ps.textContent=promptStr();} if(st.lhost){UI.lhost=st.lhost;} } });
+  // restaurar la última sesión (el objetivo no se pierde al reabrir)
+  if(api().last_session){ api().last_session().then(p=>{ if(p){ restoreSession(p); termLine('m','• sesión anterior restaurada: '+(p.name||p.ip||'')); } else loadNotes(); }); }
+  else loadNotes();
+});
