@@ -125,6 +125,8 @@ body{background:var(--bg);color:var(--txt);font-family:"Segoe UI",system-ui,sans
 .act-row.learn .act-line .btn{width:100%;justify-content:flex-start;text-align:left}
 .act-row.learn .act-desc{flex:1;max-width:none}
 .act-row:not(.learn) .act-desc{max-width:230px}
+.cat-search{width:100%;background:#0a1322;border:1px solid var(--line);border-radius:8px;color:#dbe7f7;padding:8px 11px;font-size:12px;outline:none;margin:4px 0 8px}
+.cat-search:focus{border-color:var(--cyan)}
 #nextstep .act-row{margin-top:2px}
 .intel-row{display:flex;gap:6px;align-items:center;margin:5px 0;flex-wrap:wrap}
 .vuln-row{display:flex;gap:8px;align-items:center;padding:5px 0;border-top:1px solid #15202f;flex-wrap:wrap}
