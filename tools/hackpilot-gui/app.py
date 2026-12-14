@@ -24,7 +24,7 @@ from pathlib import Path
 
 import webview  # pip install pywebview
 
-__version__ = "0.8.8"
+__version__ = "0.9.0"
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 BASE = Path.home() / "hackpilot"          # proyectos/evidencias del usuario
@@ -174,6 +174,33 @@ class Api:
         except Exception:
             pass
         return None
+
+    def status(self):
+        """Estado real: si el objetivo responde (ping), nº de montajes NFS y si sudo está desbloqueado."""
+        ip = self.state.get("ip")
+        res = {"ip": ip, "target": bool(ip), "reachable": None, "mounts": 0, "sudo": bool(self.sudo_ok)}
+        if ip:
+            try:
+                r = subprocess.run(["ping", "-c", "1", "-W", "2", ip],
+                                   capture_output=True, timeout=5)
+                res["reachable"] = (r.returncode == 0)
+            except Exception:
+                res["reachable"] = False
+        try:
+            r = subprocess.run(["findmnt", "-t", "nfs,nfs4", "-n"],
+                               capture_output=True, text=True, timeout=4)
+            if r.returncode == 0:
+                res["mounts"] = len([l for l in r.stdout.splitlines() if l.strip()])
+            else:
+                raise RuntimeError("findmnt")
+        except Exception:
+            try:
+                r = subprocess.run("mount | grep -i nfs", shell=True,
+                                   capture_output=True, text=True, timeout=4)
+                res["mounts"] = len([l for l in r.stdout.splitlines() if l.strip()])
+            except Exception:
+                pass
+        return res
 
     def sysinfo(self):
         cpu = ram = None
